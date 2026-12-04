@@ -280,7 +280,7 @@ function parseTrojan(u) {
     address: parseHost(u.host),
     port: parsePort(u.port),
     password,
-    flow: pick(FLOWS, p.flow, ''),
+    // no flow: Xray has had none for Trojan for years (XTLS is VLESS only); an old link's flow is dropped
     ...streamFromParams(p, { security: 'tls' }),
   };
 }
@@ -669,7 +669,7 @@ function normalizeServer(input) {
   }
   if (protocol === 'naive' && String(input.network) === 'quic') s.network = 'quic';
   if (protocol === 'vless') { s.encryption = cleanText(input.encryption, 512) || 'none'; }
-  if (['vless', 'trojan'].includes(protocol)) { const f = pick(FLOWS, input.flow, ''); if (f) s.flow = f; }
+  if (protocol === 'vless') { const f = pick(FLOWS, input.flow, ''); if (f) s.flow = f; } // Trojan has no flow (see parseTrojan)
 
   if (['vmess', 'vless', 'trojan', 'socks', 'http'].includes(protocol)) {
     const usesStream = ['vmess', 'vless', 'trojan'].includes(protocol);
@@ -812,7 +812,7 @@ function toLink(server) {
     case 'vless':
       return `vless://${encodeURIComponent(s.uuid)}@${hostPart(s)}${q({ encryption: s.encryption || 'none', flow: s.flow, ...streamParams(s) })}${name}`;
     case 'trojan':
-      return `trojan://${encodeURIComponent(s.password)}@${hostPart(s)}${q({ flow: s.flow, ...streamParams(s) })}${name}`;
+      return `trojan://${encodeURIComponent(s.password)}@${hostPart(s)}${q(streamParams(s))}${name}`;
     case 'vmess': {
       const net = s.network || 'raw';
       const obj = {
