@@ -27,7 +27,7 @@ const S = {
   routing: Core.settings.sanitizeRouting({}),
   servers: [],
   subs: [],
-  ui: { selected: '', tab: 'all', glass: true, sortFast: false, appMode: 'all', apps: [], metric: 'delay', updBeta: false, updAuto: true, updWifi: true, updLast: 0, logConnections: false, mode: 'vpn', bootConnect: false, allowTasker: false, vpnMtu: 1500, fakeDns: false, preferIpv6: false, autoTest: false, autoDelete: false, listView: 'list', hiddenSubs: [] },
+  ui: { selected: '', tab: 'all', glass: true, glassSet: false, sortFast: false, appMode: 'all', apps: [], metric: 'delay', updBeta: false, updAuto: true, updWifi: true, updLast: 0, logConnections: false, mode: 'vpn', bootConnect: false, allowTasker: false, vpnMtu: 1500, fakeDns: false, preferIpv6: false, autoTest: false, autoDelete: false, listView: 'list', hiddenSubs: [] },
   exit: null, // { ip, cc } of the running connection
   lanIp: null,
   geoExt: { ir: 0, ru: 0 },
@@ -124,6 +124,8 @@ async function load() {
     S.ui.selected = typeof ui.selected === 'string' ? ui.selected : '';
     S.ui.tab = typeof ui.tab === 'string' ? ui.tab : 'all';
     S.ui.glass = ui.glass !== false;
+    // Picked by the user (an older "off" counts as picked); otherwise it follows the phone.
+    S.ui.glassSet = ui.glassSet === true || ui.glass === false;
     S.ui.sortFast = ui.sortFast === true;
     S.ui.appMode = ['all', 'include', 'exclude'].includes(ui.appMode) ? ui.appMode : 'all';
     S.ui.apps = Array.isArray(ui.apps) ? ui.apps.filter((p) => typeof p === 'string' && /^[A-Za-z][\w.]{1,254}$/.test(p)).slice(0, 500) : [];
@@ -139,6 +141,8 @@ async function load() {
     S.ui.listView = ui.listView === 'grid' ? 'grid' : 'list';
     S.ui.hiddenSubs = Array.isArray(ui.hiddenSubs) ? ui.hiddenSubs.filter((id) => typeof id === 'string' && S.subs.some((x) => x.id === id)).slice(0, 100) : [];
   }
+  // Glass blur costs memory and frames: off by itself on phones with little memory, until picked.
+  if (!S.ui.glassSet) S.ui.glass = !S.info.lowEnd;
 }
 
 /** The phone's region ("ir", "ru"…), used for "my country" when none is chosen. */
@@ -259,17 +263,27 @@ function closeSheet() { S.sheet = null; render(); }
 
 // ------------------------------------------------------------------ connection
 
+/** The config of the connection being made / made; a config found to have no IPv6 (see guardIpv6). */
+let connectedId = '';
+let noIpv6 = '';
+let ipv6Seq = 0;
+
 async function connect() {
   const server = selectedServer() || visibleServers()[0];
   if (!server) return showToast(t('selectFirst'), true);
   S.ui.selected = server.id;
   save('ui');
+  connectedId = server.id;
+  // "IPv6 through the VPN", unless this config turned out to have none: then IPv6 is refused
+  // inside the tunnel for it (as with the option off), so apps use IPv4 at once.
+  const ipv6 = Boolean(S.settings.tunIpv6) && noIpv6 !== server.id;
+  const settings = ipv6 === Boolean(S.settings.tunIpv6) ? S.settings : { ...S.settings, tunIpv6: false };
   let built;
   try {
     const loopbackPort = Core.xray.needsLoopback(server) ? 20000 + Math.floor(Math.random() * 30000) : 0;
     const ctx = { servers: S.servers, subs: S.subs };
     const ips = await serverIps(server);
-    built = Core.android.buildSession(server, S.settings, S.routing, {
+    built = Core.android.buildSession(server, settings, S.routing, {
       loopbackPort, country: phoneRegion(), ips, ctx, sdk: Number(S.info.sdk) || 0,
       mode: S.ui.mode, mtu: S.ui.vpnMtu, fakeDns: S.ui.fakeDns, preferIpv6: S.ui.preferIpv6, ext: S.geoExt,
     });
@@ -283,7 +297,7 @@ async function connect() {
       name: nameOf(server),
       appMode: S.ui.apps.length ? S.ui.appMode : 'all',
       apps: S.ui.apps,
-      ipv6: Boolean(S.settings.tunIpv6),
+      ipv6,
       logAccess: Boolean(S.ui.logConnections),
       mode: S.ui.mode,
       mtu: S.ui.vpnMtu,
@@ -301,6 +315,28 @@ async function serverIps(server) {
   const names = Core.android.serverNames(server, S.settings, ctx);
   if (!names.length) return {};
   try { return (await call('net.resolve', { names })) || {}; } catch { return {}; }
+}
+
+/**
+ * With "IPv6 through the VPN" on: once connected, ask through the server whether it reaches IPv6.
+ * Without it, IPv6-first apps would hang; the connection is made again with IPv6 refused for this
+ * config. The setting itself stays; switching it, or a restart of Best, asks again.
+ */
+async function guardIpv6() {
+  const seq = ++ipv6Seq;
+  const id = connectedId;
+  if (!S.settings.tunIpv6 || S.ui.mode === 'proxy' || !id || noIpv6 === id) return;
+  const has = await call('net.ipv6').catch(() => null);
+  // Changed meanwhile (another config, disconnected, the option switched): that change decides.
+  if (seq !== ipv6Seq || S.vpn.phase !== 'connected' || connectedId !== id || !S.settings.tunIpv6 || S.ui.mode === 'proxy') return;
+  if (has !== false) {
+    if (has === null) logApp('info', t('ipv6Unknown'));
+    return;
+  }
+  noIpv6 = id;
+  const s = S.servers.find((x) => x.id === id);
+  showToast(t('ipv6Off', { d: s ? nameOf(s) : '' }));
+  connect();
 }
 
 function toggleConnect() {
@@ -340,10 +376,18 @@ async function testAll(kind = 'real', only = null) {
   S.testing = run;
   render();
   const queue = [...list];
+  const width = { tcp: 12, real: Math.max(1, Math.min(32, Number(S.settings.testConcurrency) || 6)), udp: 3, speed: 1 }[kind] || 4;
+  // The Logs page gets the whole test (as on Windows): how it runs, each config with the reason
+  // of a failure, and a summary.
+  const target = { real: S.settings.testUrl, speed: S.settings.speedTestUrl, udp: S.settings.udpTestTarget }[kind];
+  logApp('info', `test ${kind}: ${list.length} config(s)${target ? `, ${String(target).slice(0, 120)}` : ''}, timeout ${S.settings.testTimeout} ms, ${width} at once`);
+  const reasons = new Map();
+  // Xray's messages start with the request ('Get "https://…": '): only the reason is kept.
+  const failed = (s, r, fallback = 'failed') => { reasons.set(s.id, String((r && r.error) || fallback).replace(/^\w+ "[^"]*": /, '').slice(0, 120)); return 'fail'; };
   const one = async (s) => {
     if (kind === 'tcp') {
       const r = await call('net.tcping', { host: s.address, port: Number(s.port), timeout: S.settings.testTimeout });
-      return r && r.ms >= 0 ? Math.max(1, r.ms) : 'fail';
+      return r && r.ms >= 0 ? Math.max(1, r.ms) : failed(s, r);
     }
     let built;
     try {
@@ -356,27 +400,41 @@ async function testAll(kind = 'real', only = null) {
     const core = built.core;
     if (speed) {
       const r = await call('probe.speed', { config, core, url: S.settings.speedTestUrl, seconds: 6 });
-      return r && r.mbps > 0 ? r.mbps : 'fail';
+      return r && r.mbps > 0 ? r.mbps : failed(s, r);
     }
     if (kind === 'udp') {
       const r = await call('probe.udp', { config, core, target: S.settings.udpTestTarget, timeout: S.settings.testTimeout });
-      return r && r.ms > 0 ? r.ms : 'fail';
+      return r && r.ms > 0 ? r.ms : failed(s, r);
     }
     const r = await call('core.delay', { config, core, url: S.settings.testUrl, timeout: S.settings.testTimeout });
-    return r && r.ms > 0 ? r.ms : 'fail';
+    return r && r.ms > 0 ? r.ms : failed(s, r);
   };
+  const shown = (v) => (kind === 'speed' ? `${Number(v).toFixed(2)} MB/s` : `${v} ms`);
   const worker = async () => {
     for (let s = queue.shift(); s && !run.stop; s = queue.shift()) {
       try {
         const v = await one(s);
         if (v === undefined) delete results[s.id]; else results[s.id] = v;
-      } catch { results[s.id] = 'fail'; }
+      } catch (e) { results[s.id] = failed(s, null, (e && (e.code || e.message)) || 'failed'); }
+      const v = results[s.id];
+      if (v !== undefined) logApp(v === 'fail' ? 'warning' : 'info', `test ${kind} ${Core.util.cleanText(nameOf(s), 60)}: ${v === 'fail' ? `failed (${reasons.get(s.id) || 'failed'})` : shown(v)}`);
       run.done++;
       render();
     }
   };
-  const width = { tcp: 12, real: Math.max(1, Math.min(32, Number(S.settings.testConcurrency) || 6)), udp: 3, speed: 1 }[kind] || 4;
   await Promise.all(Array.from({ length: Math.min(width, list.length) }, worker));
+  {
+    // Summary: how many worked, the best and the middle one, and why the others failed.
+    const good = list.filter((s) => typeof results[s.id] === 'number').sort((a, b) => (speed ? results[b.id] - results[a.id] : results[a.id] - results[b.id]));
+    const bad = list.filter((s) => results[s.id] === 'fail');
+    const why = {};
+    for (const s of bad) { const r = reasons.get(s.id) || 'failed'; why[r] = (why[r] || 0) + 1; }
+    const top = Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, n]) => `${r} ×${n}`).join(', ');
+    const mid = good.length ? results[good[Math.floor((good.length - 1) / 2)].id] : 0;
+    logApp(bad.length && !good.length ? 'warning' : 'info', `test ${kind} ${run.stop ? 'stopped' : 'done'}: ${good.length} working, ${bad.length} failed` +
+      (good.length ? `, best ${Core.util.cleanText(nameOf(good[0]), 60)} ${shown(results[good[0].id])}, median ${shown(mid)}` : '') +
+      (top ? `; failures: ${top}` : ''));
+  }
   // Stopped: configs that were not reached lose their spinner.
   for (const s of list) if (results[s.id] === 'test') delete results[s.id];
   if (S.testing === run) S.testing = null;
@@ -523,7 +581,10 @@ async function downloadSub(sub) {
     // Panels that limit devices (Remnawave …) get a device id; the native side makes it per panel.
     const hwid = S.settings.subHwid !== false;
     const deviceName = String(S.settings.subHwidName || '');
+    // The log names the subscription, never its link (the link is the user's key to the panel).
+    const tag = `subscription ${Core.util.cleanText(sub.name || '', 60) || '-'}`;
     const res = await call('net.fetch', { url: sub.url, userAgent: ua, direct, hwid, deviceName });
+    let size = String(res.body || '').length;
     const first = Core.subscription.parseContent(res.body, { subId: sub.id });
     let all = first.servers || [];
     // Links that could not be read: when nothing else came, that is the reason shown.
@@ -535,8 +596,10 @@ async function downloadSub(sub) {
         const parsed = Core.subscription.parseContent(more.body, { subId: sub.id });
         all = all.concat(parsed.servers || []);
         errors += (parsed.errors || []).length;
-      } catch { /* one link failing doesn't stop the others */ }
+        size += String(more.body || '').length;
+      } catch (e) { logApp('warning', `${tag}: an extra link failed (${errText(e.code)})`); /* the others still count */ }
     }
+    const firstError = (first.errors || [])[0];
     const split = Core.subscription.splitInfoNodes(all);
     // Name filters: keep only matching names, then drop excluded ones; the same config once.
     const keep = validRegex(sub.filter) ? new RegExp(sub.filter, 'iu') : null;
@@ -550,6 +613,11 @@ async function downloadSub(sub) {
       seen.add(k);
       return true;
     });
+    const via = !direct && S.vpn.phase === 'connected' ? 'through the connection' : 'direct';
+    logApp('info', `${tag}: fetched ${via} as "${Core.util.cleanText(ua || 'Best', 60)}", ${Math.round(size / 1024)} KB, ${(split.servers || []).length} server(s)` +
+      `${(split.info || []).length ? `, ${(split.info || []).length} info line(s)` : ''}` +
+      `${errors ? `, ${errors} link(s) not readable (${Core.util.cleanText(String((firstError && firstError.error) || 'failed'), 100)})` : ''}` +
+      `${(split.servers || []).length - servers.length ? `, ${(split.servers || []).length - servers.length} left out by the name filters or as duplicates` : ''}`);
     if ((split.servers || []).length && !servers.length && (keep || drop)) throw Object.assign(new Error('FILTER_EMPTY'), { code: 'FILTER_EMPTY' });
     sub.info = Core.subscription.parseUserInfo(res.userInfo || '');
     // What the panel says about itself: support / web page links, announcement, info entries.
@@ -561,6 +629,7 @@ async function downloadSub(sub) {
     // panel's message is shown.
     const info = split.info || [];
     if (!servers.length && info.length) {
+      logApp('warning', `${tag}: the panel sent only a message (expired or out of data?); the old configs stay`);
       sub.notice = info.slice(0, 3).join(' · ').slice(0, 300);
       sub.updatedAt = Date.now();
       save('subs');
@@ -570,6 +639,7 @@ async function downloadSub(sub) {
       // Nothing usable: links none of which could be read, the panel's device limit, or empty.
       // The old configs stay.
       const code = Core.subscription.updateOutcome({ servers: 0, info: 0, errors, device: res.device });
+      logApp('warning', `${tag}: nothing usable (${code}); the old configs stay`);
       throw Object.assign(new Error(code), { code });
     }
     sub.notice = '';
@@ -589,6 +659,19 @@ async function downloadSub(sub) {
     // Test results move over to the same configs (same connection details) in the new list.
     const prevDelay = new Map(S.servers.filter((s) => s.subId === sub.id && S.delays[s.id] !== undefined).map((s) => [Core.links.serverKey(s), S.delays[s.id]]));
     for (const s of servers) { const d = prevDelay.get(Core.links.serverKey(s)); if (d !== undefined && d !== 'test') S.delays[s.id] = d; }
+    {
+      // New / kept / removed against the list before, then the panel's usage and expiry.
+      const before = new Set(S.servers.filter((s) => s.subId === sub.id).map(Core.links.serverKey));
+      const now = new Set(servers.map(Core.links.serverKey));
+      const added = [...now].filter((k) => !before.has(k)).length;
+      const removed = [...before].filter((k) => !now.has(k)).length;
+      const u = sub.info || {};
+      const used = (u.upload || 0) + (u.download || 0);
+      const gb = (n) => `${(n / 1024 ** 3).toFixed(2)} GB`;
+      logApp('info', `${tag}: ${servers.length} config(s): ${added} new, ${servers.length - added} kept, ${removed} removed` +
+        `${used || u.total ? `; used ${gb(used)} of ${u.total ? gb(u.total) : '∞'}` : ''}` +
+        `${u.expire ? `; expires ${new Date(u.expire * 1000).toISOString().slice(0, 10)}` : ''}`);
+    }
     const kept = S.servers.filter((s) => s.subId !== sub.id);
     S.servers = [...kept, ...servers].slice(0, MAX_SERVERS);
     if (old) {
@@ -861,12 +944,35 @@ function delayCell(s) {
   return h('span', { class: 'delay' });
 }
 
+const LIST_STEP = 120;
+let listLimit = LIST_STEP;
+let listFor = '';
+let listLength = 0;
+
+/** Near the end of the drawn rows: the next step of them. */
+function listScroll(e) {
+  const el = e.currentTarget;
+  if (listLimit < listLength && el.scrollTop + el.clientHeight > el.scrollHeight - 1500) {
+    listLimit += LIST_STEP;
+    render();
+  } else if (el.scrollTop < 100 && listLimit > LIST_STEP * 2) {
+    // Back at the top: the rows drawn further down are let go again (the chosen one stays).
+    const idx = visibleServers().findIndex((s) => s.id === S.ui.selected);
+    listLimit = Math.max(LIST_STEP, idx + 1);
+    render();
+  }
+}
+
 function viewConfigs() {
   const list = visibleServers();
   const idx = list.findIndex((s) => s.id === S.ui.selected);
+  // Another tab or search: back to the first step (still reaching the chosen config).
+  const listKey = `${S.ui.tab}|${S.searching ? S.query : ''}`;
+  if (listKey !== listFor) { listFor = listKey; listLimit = Math.max(LIST_STEP, idx + 1); }
+  listLength = list.length;
   // Two columns (Settings › Config list): small cards, the chosen one lit; the list keeps its sliding puck.
   const grid = S.ui.listView === 'grid';
-  const rows = list.map((s) => h('button', {
+  const rows = list.slice(0, listLimit).map((s) => h('button', {
     class: `row ${grid && s.id === S.ui.selected ? 'on' : ''}`, 'data-key': s.id,
     onClick: () => select(s.id),
     onContextmenu: (e) => { e.preventDefault(); openSheet({ type: 'row', id: s.id }); },
@@ -888,7 +994,7 @@ function viewConfigs() {
       },
       h('span', { class: 'pull-icon', style: { transform: `rotate(${S.refreshing ? 0 : S.pull * 4}deg)` } }, icon('refresh', 17, 2)),
       h('span', null, S.refreshing ? t('updating') : S.pull >= PULL_GO ? t('pullUpdate') : t('pulling')))) : null,
-    h('div', { class: 'list-scroll', onTouchstart: pullStart, onTouchmove: pullMove, onTouchend: pullEnd, onTouchcancel: pullEnd },
+    h('div', { class: 'list-scroll', onScroll: listScroll, onTouchstart: pullStart, onTouchmove: pullMove, onTouchend: pullEnd, onTouchcancel: pullEnd },
       list.length
         ? h('div', { class: `list ${grid ? 'grid' : ''}`, style: { transform: `translateY(${S.refreshing ? 52 : S.pull}px)`, transition: S.pull ? 'none' : 'transform .3s' } },
           grid ? null : h('span', { class: 'puck', style: { transform: `translateY(${Math.max(idx, 0) * 64}px)`, opacity: idx < 0 ? '0' : '1' } }),
@@ -1138,6 +1244,7 @@ function viewSettings() {
   const sw = (onState) => switchEl(onState);
   const setS = (patch) => {
     S.settings = Core.settings.sanitizeSettings({ ...S.settings, ...patch });
+    if ('tunIpv6' in patch) noIpv6 = ''; // asked again on the next connection
     save('settings');
     applyLook();
     render();
@@ -1152,7 +1259,7 @@ function viewSettings() {
         h('div', { class: 'pick' }, LANGS.map(([code, label]) => h('button', { class: S.settings.language === code ? 'on' : '', 'data-key': code, onClick: () => setS({ language: code }) }, label)))),
       h('div', { class: 'item' }, h('div', { class: 'item-main' }, t('theme')),
         h('div', { class: 'pick' }, [['dark', t('dark')], ['light', t('light')]].map(([v, label]) => h('button', { class: S.settings.theme === v ? 'on' : '', 'data-key': v, onClick: () => setS({ theme: v }) }, label)))),
-      h('button', { class: 'item', onClick: () => { S.ui.glass = !S.ui.glass; save('ui'); applyLook(); render(); } },
+      h('button', { class: 'item', onClick: () => { S.ui.glass = !S.ui.glass; S.ui.glassSet = true; save('ui'); applyLook(); render(); } },
         h('div', { class: 'item-main' }, t('glass'), h('small', null, t('glassHint'))), sw(S.ui.glass)),
       h('div', { class: 'item' }, h('div', { class: 'item-main' }, t('listLook'), h('small', null, t('listLookHint'))),
         h('div', { class: 'pick' }, [['list', t('listRows')], ['grid', t('listGrid')]].map(([v, label]) => h('button', {
@@ -1560,9 +1667,22 @@ function setVpn(v) {
     S.spark = [];
     S.traffic = { up: 0, down: 0 };
     setTimeout(checkExit, 1200);
+    guardIpv6();
   }
   if (v.phase === 'error' && v.error) showToast(errText(v.error), true);
   render();
+}
+
+/**
+ * The connection card alone (its clock, speeds and graph), every second while connected: the
+ * rest of the page (hundreds of configs maybe) is not built again for that. Nothing while
+ * Best is out of sight; a full redraw that is coming anyway covers it.
+ */
+function tickConn() {
+  if (!S.ready || frame || document.hidden || S.page !== 'configs') return;
+  const el = root.querySelector('.configs-top > .conn');
+  if (!el) return;
+  mount(el, [...connCard().childNodes]);
 }
 
 on('vpn.state', setVpn);
@@ -1570,7 +1690,7 @@ on('vpn.traffic', (d) => {
   S.traffic = { up: d.up || 0, down: d.down || 0 };
   S.spark.push(d.down || 0);
   if (S.spark.length > SPARK_POINTS) S.spark.shift();
-  render();
+  tickConn();
 });
 on('insets', (d) => {
   const st = document.documentElement.style;
@@ -1616,7 +1736,9 @@ on('shared', async () => {
 });
 
 // The connected-time clock.
-setInterval(() => { if (S.vpn.phase === 'connected' && S.page === 'configs') render(); }, 1000);
+setInterval(() => { if (S.vpn.phase === 'connected') tickConn(); }, 1000);
+// Back in sight: one full redraw (nothing was drawn while hidden).
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
 async function start() {
   try {

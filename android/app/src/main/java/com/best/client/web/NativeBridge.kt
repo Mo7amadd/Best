@@ -105,6 +105,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         "probe.cancel" to { _, r -> speedCancel.set(true); r.send(true, null) },
         "net.resolve" to ::resolve,
         "net.preresolve" to ::preResolve,
+        "net.ipv6" to { _, r -> background(r) { com.best.client.net.Ipv6Probe.serverHasIpv6() ?: JSONObject.NULL } },
         "file.save" to ::saveFile,
         "dav.put" to { a, r -> val d = dav(a); val name = a.getString("name"); val text = a.getString("text"); background(r) { d.put(name, text); true } },
         "dav.list" to { a, r -> val d = dav(a); background(r) { JSONArray(d.list().map { JSONObject().put("name", it.first).put("modified", it.second) }) } },
@@ -222,6 +223,14 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         .put("repo", BuildConfig.UPDATE_REPO)
         .put("locale", Locale.getDefault().toLanguageTag())
         .put("debug", BuildConfig.DEBUG)
+        .put("lowEnd", lowEnd())
+
+    /** A phone with little memory (under 3 GB, or one Android calls low-RAM): the page draws less. */
+    private fun lowEnd(): Boolean = try {
+        val am = activity.getSystemService(android.app.ActivityManager::class.java)
+        val mi = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        am.isLowRamDevice || mi.totalMem in 1 until 3L * 1024 * 1024 * 1024
+    } catch (_: Exception) { false }
 
     private fun stateJson(s: VpnState.Snapshot) = JSONObject()
         .put("phase", s.phase.name.lowercase())
@@ -262,10 +271,10 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
                     withInbounds -> Probe.delay(activity, "xray", config, url, timeout)
                     else -> Libv2ray.measureOutboundDelay(config, url)
                 }
-                JSONObject().put("ms", ms)
+                JSONObject().put("ms", ms).apply { if (ms <= 0) put("error", "failed") }
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) Log.w(TAG, "delay", e)
-                JSONObject().put("ms", -1)
+                JSONObject().put("ms", -1).put("error", reasonOf(e))
             }
             r.send(result, null)
         }
@@ -278,6 +287,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         require(host.length in 1..253 && port in 1..65535) { "BAD_ARGUMENTS" }
         val timeout = a.optInt("timeout", 5000).coerceIn(500, 10_000)
         tests.execute {
+            var why = ""
             val ms = try {
                 val addr = java.net.InetAddress.getByName(host)
                 java.net.Socket().use { s ->
@@ -285,10 +295,11 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
                     s.connect(java.net.InetSocketAddress(addr, port), timeout)
                     android.os.SystemClock.elapsedRealtime() - t0
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                why = reasonOf(e)
                 -1L
             }
-            r.send(JSONObject().put("ms", ms), null)
+            r.send(JSONObject().put("ms", ms).apply { if (why.isNotEmpty()) put("error", why) }, null)
         }
     }
 
@@ -385,13 +396,16 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         val core = coreOf(a)
         speedCancel.set(false)
         speedLine.execute {
+            var why = ""
             val mbps = if (speedCancel.get()) -1.0 else try {
                 Probe.speed(activity, core, config, url, seconds) { speedCancel.get() || disposed.get() }
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) Log.w(TAG, "speed", e)
+                why = reasonOf(e)
                 -1.0
             }
-            r.send(JSONObject().put("mbps", mbps), null)
+            if (mbps <= 0 && why.isEmpty()) why = if (speedCancel.get()) "stopped" else "no data received"
+            r.send(JSONObject().put("mbps", mbps).apply { if (mbps <= 0) put("error", why) }, null)
         }
     }
 
@@ -403,15 +417,28 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         val timeout = a.optInt("timeout", 6000).coerceIn(1000, 15_000)
         val core = coreOf(a)
         tests.execute {
+            var why = ""
             val ms = try {
                 Probe.udp(activity, core, config, m.groupValues[1], port, timeout)
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) Log.w(TAG, "udp", e)
+                why = reasonOf(e)
                 -1L
             }
-            r.send(JSONObject().put("ms", ms), null)
+            if (ms <= 0 && why.isEmpty()) why = "no UDP answer"
+            r.send(JSONObject().put("ms", ms).apply { if (ms <= 0) put("error", why) }, null)
         }
     }
+
+    /** Why a test failed, short and readable, for the Logs page (never an address of the phone). */
+    private fun reasonOf(e: Throwable): String = when (e) {
+        is java.net.SocketTimeoutException -> "timeout"
+        is java.net.ConnectException -> "connection refused"
+        is java.net.UnknownHostException -> "name not found"
+        is java.net.NoRouteToHostException -> "host unreachable"
+        is javax.net.ssl.SSLException -> "TLS: ${e.message ?: e.javaClass.simpleName}"
+        else -> e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+    }.lineSequence().first().take(120)
 
     private fun coreOf(a: JSONObject) = if (a.optString("core") == "singbox") "singbox" else "xray"
 
