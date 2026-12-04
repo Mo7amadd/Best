@@ -52,6 +52,7 @@ contextBridge.exposeInMainWorld('best', {
   cancelTest: invoke('test:cancel'),
   saveSub: invoke('sub:save'),
   removeSub: invoke('sub:remove'),
+  moveSub: invoke('sub:move'),
   updateSubs: invoke('sub:update'),
   openSubLink: invoke('sub:open'),
   relaunchAdmin: invoke('sys:relaunchAdmin'), // macOS: installs the TUN helper service instead

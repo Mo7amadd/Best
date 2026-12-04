@@ -3,6 +3,7 @@
 import { h, icon, button, toggle, select, drawer, field, input, segmented, confirmDialog, modal, toast, showMenu } from '../dom.js';
 import { t, num } from '../i18n.js';
 import { S, ui, api, run, render, flagOf, countryList } from '../app.js';
+import { sortable, moved } from '../drag.js';
 
 const BASES = ['bypass-local', 'global', 'direct'];
 const PROTOCOLS = ['http', 'tls', 'quic', 'bittorrent'];
@@ -116,7 +117,11 @@ function ruleRow(profile, r, i) {
     [list[i], list[j]] = [list[j], list[i]];
     saveProfile({ ...profile, rules: list });
   };
-  return h('div', { class: 'rule' },
+  // Drag a rule onto another to put it before / after it (the arrows do the same from the keyboard).
+  return h('div', {
+    class: 'rule',
+    ...sortable({ group: `rules-${profile.id}`, id: r.id, axis: 'y', onMove: (from, to, after) => saveProfile({ ...profile, rules: moved(rules, from, to, after) }) }),
+  },
     toggle(r.enabled, (v) => saveProfile({ ...profile, rules: rules.map((x) => (x.id === r.id ? { ...x, enabled: v } : x)) }), { label: r.remark || t('rule_edit') }),
     h('div', { style: { minWidth: 0 } },
       h('div', { class: 'title' }, r.remark || `${t('rule_title')} ${num(i + 1)}`),

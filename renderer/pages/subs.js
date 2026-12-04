@@ -4,6 +4,7 @@ import { h, icon, button, toggle, drawer, field, input, select, confirmDialog, t
 import { t, num, locale } from '../i18n.js';
 import { S, ui, api, run, render, formatBytes, go, localSet } from '../app.js';
 import { subLinks, subNotices } from './servers.js';
+import { sortable } from '../drag.js';
 
 // Codes the main process gives for a failed subscription, in the user's language (else as sent).
 const SUB_ERRORS = ['FILTER_EMPTY', 'HWID_LIMIT', 'HWID_REQUIRED', 'INSECURE_REDIRECT', 'NO_VALID_SERVERS'];
@@ -103,7 +104,8 @@ function subCard(sub) {
   const last = sub.lastUpdate ? new Date(sub.lastUpdate).toLocaleString(locale()) : t('subs_neverUpdated');
   const hours = sub.autoUpdateHours || S.settings.subAutoUpdateHours;
   const updBtn = button(t('update'), { size: 'sm', icon: 'refresh', onClick: (e) => updateOne(sub, e.currentTarget) });
-  return h('article', { class: 'card sub-card' },
+  // Drag a card onto another to change the order (also the order of the groups on Servers).
+  return h('article', { class: 'card sub-card', ...sortable({ group: 'subs', id: sub.id, axis: 'grid', onMove: (from, to, after) => run(() => api.moveSub(from, to, after)) }) },
     h('div', { class: 'sub-top' },
       h('div', { class: 'names' }, h('h3', null, sub.name), h('div', { class: 'sub-url', title: host }, host)),
       toggle(sub.enabled, (v) => run(() => api.saveSub({ ...sub, enabled: v })), { label: t('sub_enabled') })),

@@ -1794,6 +1794,18 @@ function registerIpc() {
     broadcast();
     return clean.id;
   });
+  // Drag and drop on Subscriptions: `id` goes before (or after) `to`.
+  handle('sub:move', (id, to, after) => {
+    const from = subs.findIndex((x) => x.id === ids(id)[0]);
+    if (from < 0 || ids(id)[0] === ids(to)[0]) return false;
+    const [sub] = subs.splice(from, 1);
+    const at = subs.findIndex((x) => x.id === ids(to)[0]);
+    if (at < 0) { subs.splice(from, 0, sub); return false; }
+    subs.splice(at + (after ? 1 : 0), 0, sub);
+    saveSubs();
+    broadcast();
+    return true;
+  });
   handle('sub:remove', async (id, removeServers) => {
     const [sid] = ids(id);
     subs = subs.filter((s) => s.id !== sid);

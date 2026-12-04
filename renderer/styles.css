@@ -803,3 +803,16 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .sub-actions { flex-wrap: nowrap; }
 @container (max-width: 600px) { .sub-actions .shrink-1 > span { display: none; } }
 @container (max-width: 470px) { .sub-actions .shrink-2 > span { display: none; } }
+
+/* Drag and drop (renderer/drag.js): the dragged item fades, a line shows where it will go. */
+.rule.dragging, .sub-card.dragging { opacity: .45; }
+.rule.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.rule.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.rule[draggable="true"], .sub-card[draggable="true"] { cursor: grab; }
+.rule[draggable="true"] :is(button, input, [role="switch"]), .sub-card[draggable="true"] :is(button, input, a, [role="switch"]) { cursor: pointer; }
+.sub-card { position: relative; }
+.sub-card.drop-before::after, .sub-card.drop-after::after { content: ''; position: absolute; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.sub-card.drop-before:not(.drop-x)::after { inset-inline: 10px; top: -9px; height: 3px; }
+.sub-card.drop-after:not(.drop-x)::after { inset-inline: 10px; bottom: -9px; height: 3px; }
+.sub-card.drop-before.drop-x::after { inset-block: 10px; inset-inline-start: -9px; width: 3px; }
+.sub-card.drop-after.drop-x::after { inset-block: 10px; inset-inline-end: -9px; width: 3px; }
