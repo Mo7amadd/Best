@@ -14,12 +14,12 @@ val libv2raySha256 = "cdfef146218233a31a8b52c8b1016557730d3b63fc121d4c84cacea50e
 // sing-box for Android (github.com/SagerNet/sing-box releases), for configs Xray can't open. Not
 // kept in git: scripts/fetch-singbox.mjs unpacks it into src/main/jniLibs, and the build refuses
 // any program whose SHA-256 is not listed here.
-val singboxVersion = "1.14.4"
+val singboxVersion = "1.14.7"
 val singboxSha256 = mapOf(
-    "arm64-v8a/libsingbox.so" to "2ce1c1c2a265e7be21ffa7aaf2b58619986629e9caecfc2d3f80ef4d25b7f965",
-    "armeabi-v7a/libsingbox.so" to "92cc0d09897af31e574a17057ba73efdb6626241d876572acb8af2ea552f0ce4",
-    "x86_64/libsingbox.so" to "70b41108c986c6049ae4782dae79407f36ba1400c298b62259bd921c4fcfd094",
-    "x86/libsingbox.so" to "9dc2b0c817661ce4fcd288217096063e4963598c2013a40479de55b9c8a020d6",
+    "arm64-v8a/libsingbox.so" to "529a57bbe262ca6832cb0f057a59ed74b710207c05723c2fe1d63587c17795fe",
+    "armeabi-v7a/libsingbox.so" to "2758793ae4a1bae7830532190a13fda4a9bf5a193812a1d4b128128a07733d4a",
+    "x86_64/libsingbox.so" to "f5d4185bb0b057451459b9eb4cca9513a0fd50de28e0a5ae72c1fc05b921d3bf",
+    "x86/libsingbox.so" to "61649b4ab3f8b1ac8d7cb033015fe9c3a186670964b8c23b98c01e690d51f718",
 )
 
 // Release signing: a properties file outside the repository (storeFile, storePassword, keyAlias,
