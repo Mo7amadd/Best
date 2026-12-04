@@ -812,6 +812,11 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .rule[draggable="true"], .sub-card[draggable="true"] { cursor: grab; }
 .rule[draggable="true"] :is(button, input, [role="switch"]), .sub-card[draggable="true"] :is(button, input, a, [role="switch"]) { cursor: pointer; }
 .sub-card { position: relative; }
+.tab[draggable="true"] { position: relative; }
+.tab.dragging { opacity: .45; }
+.tab.drop-before::after, .tab.drop-after::after { content: ''; position: absolute; inset-block: 4px; width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.tab.drop-before::after { inset-inline-start: -4px; }
+.tab.drop-after::after { inset-inline-end: -4px; }
 .sub-card.drop-before::after, .sub-card.drop-after::after { content: ''; position: absolute; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .sub-card.drop-before:not(.drop-x)::after { inset-inline: 10px; top: -9px; height: 3px; }
 .sub-card.drop-after:not(.drop-x)::after { inset-inline: 10px; bottom: -9px; height: 3px; }

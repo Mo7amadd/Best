@@ -9,6 +9,7 @@ import { openEditor } from './editor.js';
 import { openSubEditor } from './subs.js';
 import { logLine } from './logs.js';
 import { profileName } from './routing.js';
+import { sortable } from '../drag.js';
 
 // --------------------------------------------------------------------------- connection card
 const CORE_LABEL = { xray: 'Xray', 'sing-box': 'sing-box', mihomo: 'mihomo' };
@@ -638,6 +639,9 @@ function serversCard() {
     h('div', { class: 'tabs', role: 'group', 'aria-label': t('nav_subs') },
       groups.map((g) => h('button', {
         type: 'button', class: 'tab', 'aria-pressed': String(ui.group === g.id),
+        // subscription tabs are reordered by dragging (the same order as the cards on Subscriptions);
+        // "All" and "Manual" stay first
+        ...(g.sub ? sortable({ group: 'sub-tabs', id: g.id, axis: 'x', onMove: (from, to, after) => run(() => api.moveSub(from, to, after)) }) : {}),
         onClick: () => { ui.group = g.id; localSet('group', g.id); ui.selected.clear(); render(); },
       }, g.name, g.count ? h('span', { class: 'count' }, num(g.count)) : null)),
       h('button', { type: 'button', class: 'tab tab-add', 'aria-label': t('addSub'), title: t('addSub'), onClick: () => openSubEditor(null) }, icon('plus', 16))),

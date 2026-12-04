@@ -38,7 +38,9 @@ export function sortable({ group, id, axis = 'y', onMove }) {
       // a drag that starts on a button, a switch, a link or a text field is not a reorder
       const from = pressedOn && pressedOn.closest ? pressedOn : null;
       pressedOn = null;
-      if (from && from !== e.currentTarget && from.closest('button, input, select, textarea, a, [role="switch"]')) { e.preventDefault(); return; }
+      // (the dragged item may itself be a button, as a tab: only a control inside it counts)
+      const ctl = from && from.closest('button, input, select, textarea, a, [role="switch"]');
+      if (ctl && ctl !== e.currentTarget && e.currentTarget.contains(ctl)) { e.preventDefault(); return; }
       dragging = { group, id };
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', String(id));
