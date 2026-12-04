@@ -17,15 +17,15 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const XRAY = 'v26.11.9';
-const SINGBOX = 'v1.14.4';
+const SINGBOX = 'v1.14.7';
 const FILES = {
   arm64: {
     xray: { name: 'Xray-macos-arm64-v8a.zip', sha256: '233f0c66681cd0726f81a6b2b6ed6a5710869e312047b522e46ed53035bebd26' },
-    singbox: { name: 'sing-box-1.14.4-darwin-arm64.tar.gz', sha256: '0d8c7f5ed5d587b0f1a5e9772a708ec3bfa4ac4c9329604b01d8d9c2ba406838' },
+    singbox: { name: 'sing-box-1.14.7-darwin-arm64.tar.gz', sha256: '51856cf9ee9fcf7878bb0aadf6ac8579474a0bbf22621aa6ad5214012ddd436b' },
   },
   x64: {
     xray: { name: 'Xray-macos-64.zip', sha256: '488963e676e06f5e48547f9dd38116aaca8de4234959b4272ae8f284e658dfd0' },
-    singbox: { name: 'sing-box-1.14.4-darwin-amd64.tar.gz', sha256: 'eae86b9b033bba50b7c44ab719e4bfac0aca05efd28483390ed3aa510f32db25' },
+    singbox: { name: 'sing-box-1.14.7-darwin-amd64.tar.gz', sha256: 'f43d03b64526300b6fd2137f9981302b82d62cc2b37a60ff242c458249e833d9' },
   },
 };
 const TAR = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : '/usr/bin/tar';
