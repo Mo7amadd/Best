@@ -5,6 +5,7 @@
 const { b64decode, looksLikeBase64, cleanText } = require('./util');
 const { parseLink, normalizeServer, SS_PLUGINS } = require('./links');
 const { parseClash, looksLikeClash } = require('./clash');
+const { looksLikeWgQuick, parseWgQuick } = require('./wgconf');
 
 const MAX_SERVERS = 5000;
 const SCHEMES = /^(vmess|vless|trojan|ss|socks5?|hysteria2?|hy2|tuic|wireguard|wg|anytls|naive\+https|naive\+quic|vpn|awg):\/\//i;
@@ -78,7 +79,9 @@ function parseSip008(text, subId) {
  * Parse every link in the text.
  * Returns { servers, errors, skipped } – bad lines never abort the whole import.
  */
-function parseContent(text, { subId = '' } = {}) {
+function parseContent(text, { subId = '', name = '' } = {}) {
+  // A WireGuard file as wg-quick writes it (.conf), such as a WARP profile from wgcf.
+  if (looksLikeWgQuick(text)) return parseWgQuick(text, { subId, name });
   // Other subscription formats first: JSON configs and Clash / Mihomo YAML (also when base64-wrapped).
   const raw = String(text || '').trim();
   if (raw && !/^[[{]/.test(raw) && !looksLikeClash(raw) && looksLikeBase64(raw)) {

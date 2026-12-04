@@ -688,9 +688,10 @@ async function importSubscriptionUrls(lines) {
   return results.map((r) => ({ ...r, name: (subs.find((s) => s.id === r.id) || {}).name || '' }));
 }
 
-async function importText(text, subId = '') {
+async function importText(text, subId = '', fileName = '') {
   const urlLines = String(text || '').split(/\s+/).map((l) => l.trim()).filter((l) => /^https?:\/\/[^\s]+$/i.test(l)).slice(0, 20);
-  const r = parseContent(text);
+  // a file's name names the servers of a WireGuard .conf ("warp.conf" → "warp")
+  const r = parseContent(text, { name: fileName });
   if (!r.servers.length && urlLines.length) {
     const subResults = await importSubscriptionUrls(urlLines);
     return { added: 0, dup: 0, errors: 0, subs: subResults };
@@ -1736,7 +1737,7 @@ function registerIpc() {
     if (r.canceled || !r.filePaths[0]) return null;
     const stat = fs.statSync(r.filePaths[0]);
     if (stat.size > 1024 * 1024) throw new Error('file too large');
-    return importText(fs.readFileSync(r.filePaths[0], 'utf8'));
+    return importText(fs.readFileSync(r.filePaths[0], 'utf8'), '', path.basename(r.filePaths[0]).replace(/\.[a-z0-9]{1,6}$/i, ''));
   });
   handle('server:link', (id) => { const s = servers.find((x) => x.id === ids(id)[0]); return s ? toLink(s) : ''; });
   handle('server:copyLinks', async (list) => {
