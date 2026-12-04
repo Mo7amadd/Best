@@ -4,6 +4,7 @@
 
 const links = require('../../../src/core/links');
 const subscription = require('../../../src/core/subscription');
+const preresolve = require('../../../src/core/preresolve');
 const settings = require('../../../src/core/settings');
 const util = require('../../../src/core/util');
 const routing = require('../../../src/core/routing');
@@ -24,7 +25,9 @@ module.exports = {
     parseContent: subscription.parseContent,
     parseUserInfo: subscription.parseUserInfo,
     splitInfoNodes: subscription.splitInfoNodes,
+    updateOutcome: subscription.updateOutcome,
   },
+  preresolve: { PRE_RESOLVERS: preresolve.PRE_RESOLVERS, preResolveServers: preresolve.preResolveServers },
   settings: {
     DEFAULT_SETTINGS: settings.DEFAULT_SETTINGS,
     DEFAULT_ROUTING: settings.DEFAULT_ROUTING,

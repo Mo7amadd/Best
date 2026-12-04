@@ -104,6 +104,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         "probe.udp" to ::udp,
         "probe.cancel" to { _, r -> speedCancel.set(true); r.send(true, null) },
         "net.resolve" to ::resolve,
+        "net.preresolve" to ::preResolve,
         "file.save" to ::saveFile,
         "dav.put" to { a, r -> val d = dav(a); val name = a.getString("name"); val text = a.getString("text"); background(r) { d.put(name, text); true } },
         "dav.list" to { a, r -> val d = dav(a); background(r) { JSONArray(d.list().map { JSONObject().put("name", it.first).put("modified", it.second) }) } },
@@ -347,6 +348,8 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
     /** A text file the user picked (links, a subscription body, JSON, YAML, a backup); 8 MB, backups 50 MB. */
     private fun file(a: JSONObject, r: Reply) {
         val max = if (a.optBoolean("backup")) MAX_BACKUP else MAX_FILE
+        // `named`: the file's name comes too (a WireGuard .conf names its servers by it).
+        val named = a.optBoolean("named")
         activity.pickFile { uri ->
             if (uri == null) return@pickFile r.send(null, null)
             background(r) {
@@ -360,10 +363,17 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
                         out.write(buf, 0, n)
                     }
                 }
-                out.toString("UTF-8").removePrefix("\uFEFF")
+                val text = out.toString("UTF-8").removePrefix("\uFEFF")
+                if (!named) text else JSONObject().put("text", text).put("name", displayName(uri).take(120))
             }
         }
     }
+
+    private fun displayName(uri: android.net.Uri): String = try {
+        activity.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+        } ?: ""
+    } catch (_: Exception) { "" }
 
     // ---------------------------------------------------------------- speed / UDP tests
 
@@ -420,6 +430,18 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
             }
             out
         }
+    }
+
+    /**
+     * One server name of a subscription, looked up with the resolver chosen for it ("Pre-resolve
+     * server names"); "" when nothing came back. The page checks the IP is public before using it.
+     */
+    private fun preResolve(a: JSONObject, r: Reply) {
+        val resolver = a.optString("resolver")
+        val name = a.optString("name").take(253)
+        val ipv4Only = a.optBoolean("ipv4Only", false)
+        val direct = a.optBoolean("direct", false)
+        background(r) { com.best.client.net.PreResolve.resolve(resolver, name, ipv4Only, tunnel = !direct) }
     }
 
     private fun checkedConfig(a: JSONObject): String {

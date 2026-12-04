@@ -9,7 +9,7 @@ const Core = globalThis.BestCore;
 
 const PROTOCOLS = [
   ['vless', 'VLESS'], ['vmess', 'VMess'], ['trojan', 'Trojan'], ['shadowsocks', 'Shadowsocks'],
-  ['hysteria2', 'Hysteria2'], ['tuic', 'TUIC'], ['anytls', 'AnyTLS'], ['naive', 'Naive'], ['wireguard', 'WireGuard'], ['socks', 'SOCKS'], ['http', 'HTTP'], ['custom', 'JSON'], ['group', ''],
+  ['hysteria2', 'Hysteria2'], ['tuic', 'TUIC'], ['anytls', 'AnyTLS'], ['naive', 'Naive'], ['masque', 'MASQUE'], ['wireguard', 'WireGuard'], ['socks', 'SOCKS'], ['http', 'HTTP'], ['custom', 'JSON'], ['group', ''],
 ];
 const STRATEGIES = ['leastPing', 'random', 'roundRobin', 'leastLoad'];
 const NETWORKS = [['raw', 'TCP'], ['ws', 'WS'], ['grpc', 'gRPC'], ['httpupgrade', 'HTTPUpgrade'], ['xhttp', 'XHTTP'], ['kcp', 'mKCP'], ['h2', 'H2']];
@@ -17,7 +17,8 @@ const SS_METHODS = ['aes-128-gcm', 'aes-256-gcm', 'chacha20-ietf-poly1305', 'xch
 const VMESS_CIPHERS = ['auto', 'aes-128-gcm', 'chacha20-poly1305', 'none', 'zero'];
 const FINGERPRINTS = ['', 'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', 'random', 'randomized'];
 const STREAM = ['vmess', 'vless', 'trojan'];
-const OWN_TLS = ['hysteria2', 'tuic', 'anytls', 'naive'];
+const OWN_TLS = ['hysteria2', 'tuic', 'anytls', 'naive', 'masque'];
+const MASQUE_PATH = '/.well-known/masque/ip/{target}/{ipproto}/';
 
 function blank(protocol) {
   const base = { protocol, remark: '', address: '', port: 443 };
@@ -31,6 +32,7 @@ function blank(protocol) {
   if (protocol === 'tuic') return { ...base, uuid: '', password: '', congestion: 'bbr', udpRelayMode: 'native', alpn: ['h3'] };
   if (protocol === 'anytls') return { ...base, password: '', fingerprint: 'chrome' };
   if (protocol === 'naive') return { ...base, username: '', password: '' };
+  if (protocol === 'masque') return { ...base, username: '', password: '', alpn: ['h3'] };
   if (protocol === 'wireguard') return { ...base, port: 2408, privateKey: '', peerPublicKey: '', localAddress: ['10.0.0.2/32'], mtu: 1280 };
   if (protocol === 'group') return { protocol, remark: '', strategy: 'leastPing', members: [], memberSub: '' };
   if (protocol === 'custom') {
@@ -78,7 +80,7 @@ export function createEditor(ctx) {
     const e = S.edit;
     let server;
     try {
-      server = Core.links.normalizeServer({ ...e.draft, id: e.id || undefined, subId: e.subId || '' });
+      server = Core.links.normalizeServer({ ...outgoing(e.draft), id: e.id || undefined, subId: e.subId || '' });
     } catch (err) {
       e.err = editError(err && err.message);
       render();
@@ -99,6 +101,17 @@ export function createEditor(ctx) {
     close();
     showToast(t('ed_saved'));
     if (wasSelected) ctx.reconnect();
+  }
+
+  /** The draft as saved: MASQUE keeps only the chosen way of signing in (WARP keys or user name / password). */
+  function outgoing(draft) {
+    const o = { ...draft };
+    if (o.protocol === 'masque') {
+      const warp = o.__warp === undefined ? Boolean(o.warpPrivateKey) : o.__warp;
+      for (const k of warp ? ['username', 'password'] : ['warpPrivateKey', 'warpPublicKey', 'warpAddress']) delete o[k];
+    }
+    delete o.__warp;
+    return o;
   }
 
   function fillFromLink() {
@@ -176,7 +189,6 @@ export function createEditor(ctx) {
       if (['vmess', 'vless', 'tuic'].includes(p)) auth.push(text('uuid', t('f_uuid'), { placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' }));
       if (p === 'vmess') auth.push(h('div', { class: 'two' }, select('cipher', t('f_cipher'), VMESS_CIPHERS), text('alterId', t('f_alterId'), { number: true })));
       if (p === 'vless') auth.push(select('flow', t('f_flow'), ['', 'xtls-rprx-vision', 'xtls-rprx-vision-udp443']), text('encryption', t('f_encryption')));
-      if (p === 'trojan') auth.push(select('flow', t('f_flow'), ['', 'xtls-rprx-vision']));
       if (p === 'shadowsocks') auth.push(select('cipher', t('f_cipher'), SS_METHODS));
       if (['socks', 'http', 'naive'].includes(p)) auth.push(text('username', t('f_username')));
       if (['trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'tuic', 'anytls', 'naive'].includes(p)) auth.push(text('password', t('f_password')));
@@ -184,9 +196,34 @@ export function createEditor(ctx) {
         auth.push(select('obfs', t('f_obfs'), [['', t('f_none')], ['salamander', 'salamander']]));
         if (d.obfs) auth.push(text('obfsPassword', t('f_obfsPassword')));
         auth.push(text('hopPorts', t('f_hopPorts'), { placeholder: '20000-30000' }));
+        if (d.hopPorts) auth.push(text('hopInterval', t('f_hopInterval'), { placeholder: '30 / 5-15', hint: t('f_hopInterval_help') }));
         auth.push(h('div', { class: 'two' }, text('upMbps', t('f_upMbps'), { number: true }), text('downMbps', t('f_downMbps'), { number: true })));
       }
       if (p === 'tuic') auth.push(select('congestion', t('f_congestion'), ['bbr', 'cubic', 'new_reno']));
+      if (p === 'masque') {
+        // A user name / password (3x-ui: the client's email and password) or a Cloudflare WARP registration.
+        if (d.__warp === undefined) d.__warp = Boolean(d.warpPrivateKey);
+        const key = (k, label, placeholder) => field(label, h('textarea', {
+          class: 'ltr mono short', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', placeholder,
+          value: d[k] || '', 'data-key': `f-${k}`, onInput: (ev) => set(k, ev.target.value),
+        }));
+        auth.push(
+          h('div', { class: 'note' }, icon('info', 18, 1.9), h('span', null, t('masque_help'))),
+          h('button', { class: 'item', onClick: () => { d.__warp = !d.__warp; e.err = ''; render(); } },
+            h('div', { class: 'item-main' }, t('f_warp'), h('small', null, t('f_warp_help'))), switchEl(Boolean(d.__warp))));
+        if (d.__warp) {
+          auth.push(
+            key('warpPrivateKey', t('f_warpPrivateKey'), '-----BEGIN PRIVATE KEY-----'),
+            key('warpPublicKey', t('f_warpPublicKey'), '-----BEGIN PUBLIC KEY-----'),
+            text('warpAddress', t('f_warpAddress'), { list: true, placeholder: '172.16.0.2, 2606:4700:110:8a36::2' }));
+        } else {
+          auth.push(text('username', t('f_username')), text('password', t('f_password')));
+        }
+        auth.push(
+          text('path', t('f_path'), { placeholder: MASQUE_PATH }),
+          text('host', t('f_host'), { placeholder: d.address || '' }),
+          text('remoteDns', t('f_remoteDns'), { list: true, placeholder: '1.1.1.1, 2606:4700:4700::1111', hint: t('f_remoteDns_help') }));
+      }
       if (p === 'wireguard') {
         auth.push(
           text('privateKey', t('f_privateKey')),
@@ -219,8 +256,8 @@ export function createEditor(ctx) {
         if (!tls && ['vless', 'trojan', 'vmess'].includes(p)) rows.push(h('div', { class: 'note warn' }, icon('alert', 18, 1.9), h('span', null, t('ed_unencrypted'))));
         if (tls) {
           rows.push(text('sni', t('f_sni'), { placeholder: d.address || '' }));
-          if (tls === 'tls' && p !== 'naive') rows.push(text('alpn', t('f_alpn'), { list: true, placeholder: 'h2, http/1.1' }));
-          if (!own || p === 'anytls') rows.push(select('fingerprint', t('f_fingerprint'), FINGERPRINTS));
+          if (tls === 'tls' && p !== 'naive') rows.push(text('alpn', t('f_alpn'), { list: true, placeholder: p === 'masque' ? 'h3' : 'h2, http/1.1' }));
+          if (!own || p === 'anytls' || p === 'masque') rows.push(select('fingerprint', t('f_fingerprint'), FINGERPRINTS));
           if (tls === 'reality') rows.push(text('publicKey', t('f_publicKey')), h('div', { class: 'two' }, text('shortId', t('f_shortId')), text('spiderX', t('f_spiderX'), { placeholder: '/' })));
           if (tls === 'tls' && p !== 'naive') rows.push(toggle('allowInsecure', t('f_allowInsecure'), t('f_allowInsecureWarn')));
         }
@@ -240,14 +277,14 @@ export function createEditor(ctx) {
     }
 
     let link = '';
-    if (p !== 'custom' && p !== 'group') {
-      try { link = Core.links.toLink(Core.links.normalizeServer({ ...d, id: e.id || undefined })); } catch { link = ''; }
+    if (p !== 'custom' && p !== 'group' && p !== 'masque') {
+      try { link = Core.links.toLink(Core.links.normalizeServer({ ...outgoing(d), id: e.id || undefined })); } catch { link = ''; }
     }
     if (p !== 'group') {
       body.push(...section(t('ed_link'),
         h('div', { class: 'field' },
           h('textarea', { class: 'ltr', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', 'data-key': 'f-link', placeholder: link || 'vless://…', value: e.link || '', onInput: (ev) => { e.link = ev.target.value; } }),
-          h('small', null, t('ed_linkHint'))),
+          h('small', null, p === 'masque' ? t('MASQUE_NO_LINK') : t('ed_linkHint'))),
         h('button', { class: 'item', onClick: fillFromLink }, icon('link', 19, 1.8), h('div', { class: 'item-main', style: { color: 'var(--accent)' } }, t('ed_readLink')))));
     }
 

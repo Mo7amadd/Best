@@ -15,7 +15,7 @@ const root = document.getElementById('app');
 
 const MAX_SERVERS = 5000;
 const SPARK_POINTS = 40;
-const PROTO_LABEL = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', hysteria: 'Hysteria', tuic: 'TUIC', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP', anytls: 'AnyTLS', naive: 'Naive', custom: 'JSON', group: 'Group' };
+const PROTO_LABEL = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', hysteria: 'Hysteria', tuic: 'TUIC', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP', anytls: 'AnyTLS', naive: 'Naive', masque: 'MASQUE', custom: 'JSON', group: 'Group' };
 
 const S = {
   ready: false,
@@ -100,6 +100,7 @@ function cleanSubs(list) {
     compatUa: x.compatUa === true,
     moreUrls: (Array.isArray(x.moreUrls) ? x.moreUrls : String(x.moreUrls || '').split(/[\s,]+/)).map(httpUrl).filter(Boolean).slice(0, 10),
     via: ID.test(x.via || '') ? x.via : '',
+    preResolve: Core.preresolve.PRE_RESOLVERS.includes(x.preResolve) ? x.preResolve : '',
     filter: validRegex(x.filter),
     exclude: validRegex(x.exclude),
     autoUpdateHours: Number.isInteger(x.autoUpdateHours) && x.autoUpdateHours >= 0 && x.autoUpdateHours <= 720 ? x.autoUpdateHours : 0,
@@ -172,7 +173,7 @@ const nameOf = (s) => (s && (s.remark || s.address)) || '';
 const xrayVersion = () => { const v = String(S.info.xray || ''); const m = /Xray-core\s+v?([\w.+-]+)/i.exec(v); return m ? m[1] : v; };
 const protoOf = (s) => PROTO_LABEL[s.protocol] || String(s.protocol || '').toUpperCase();
 // Short protocol tag of the two-column view.
-const SHORT_PROTO = { vless: 'VLESS', vmess: 'VMESS', trojan: 'TROJAN', shadowsocks: 'SS', hysteria2: 'HY2', hysteria: 'HY', tuic: 'TUIC', wireguard: 'WG', anytls: 'ANYTLS', naive: 'NAIVE', socks: 'SOCKS', http: 'HTTP', group: 'GROUP', custom: 'JSON' };
+const SHORT_PROTO = { vless: 'VLESS', vmess: 'VMESS', trojan: 'TROJAN', shadowsocks: 'SS', hysteria2: 'HY2', hysteria: 'HY', tuic: 'TUIC', wireguard: 'WG', anytls: 'ANYTLS', naive: 'NAIVE', masque: 'MASQUE', socks: 'SOCKS', http: 'HTTP', group: 'GROUP', custom: 'JSON' };
 const shortProto = (s) => SHORT_PROTO[s.protocol] || String(s.protocol || '').toUpperCase().slice(0, 6);
 const subOf = (s) => (s.protocol === 'group'
   ? `${t('ed_group')} · ${t('membersN', { n: num((s.members || []).length) })} · ${t(`strat_${s.strategy || 'leastPing'}`)}`
@@ -447,14 +448,17 @@ function useFastest() {
 // ------------------------------------------------------------------ adding configs
 
 /** Text from the clipboard or "Share → Best": share links, a subscription body, or a subscription URL. */
-async function importText(text) {
+/** `fileName`: a picked file's name, without its extension, names the servers of a WireGuard .conf. */
+async function importText(text, fileName = '') {
   const raw = String(text || '').trim();
   if (!raw) return showToast(t('clipboardEmpty'), true);
   if (/^https?:\/\/\S+$/i.test(raw)) return openSheet({ type: 'addSub', url: raw, name: '' });
-  const parsed = Core.subscription.parseContent(raw);
+  const parsed = Core.subscription.parseContent(raw, { name: fileName });
   const { servers } = Core.subscription.splitInfoNodes(parsed.servers || []);
   const keys = new Set(S.servers.map(Core.links.serverKey));
   const fresh = servers.filter((s) => !keys.has(Core.links.serverKey(s))).slice(0, MAX_SERVERS - S.servers.length);
+  // AmneziaWG (an awg:// link or its .conf) has a message of its own: neither core runs it.
+  if (!servers.length && (parsed.errors || []).some((e) => e && e.error === 'AMNEZIA_UNSUPPORTED')) return showToast(errText('AMNEZIA_UNSUPPORTED'), true);
   if (!fresh.length) return showToast(servers.length ? t('alreadyAdded') : t('nothingFound'), !servers.length);
   S.servers.push(...fresh);
   if (!selectedServer()) S.ui.selected = fresh[0].id;
@@ -499,8 +503,12 @@ async function fromPicker(method) {
   closeSheet();
   try {
     const args = method === 'pick.scan' ? { hint: t('scanHint'), torch: t('torch'), close: t('close') } : {};
-    const text = await call(method, args);
-    if (text) await importText(text);
+    if (method === 'pick.file') args.named = true;
+    const got = await call(method, args);
+    // A picked file comes with its name ("warp.conf" → "warp").
+    const text = got && typeof got === 'object' ? got.text : got;
+    const name = got && typeof got === 'object' ? String(got.name || '').replace(/\.[a-z0-9]{1,6}$/i, '') : '';
+    if (text) await importText(text, name);
   } catch (e) {
     showToast(errText(e.code), true);
   }
@@ -516,12 +524,17 @@ async function downloadSub(sub) {
     const hwid = S.settings.subHwid !== false;
     const deviceName = String(S.settings.subHwidName || '');
     const res = await call('net.fetch', { url: sub.url, userAgent: ua, direct, hwid, deviceName });
-    let all = Core.subscription.parseContent(res.body, { subId: sub.id }).servers || [];
+    const first = Core.subscription.parseContent(res.body, { subId: sub.id });
+    let all = first.servers || [];
+    // Links that could not be read: when nothing else came, that is the reason shown.
+    let errors = (first.errors || []).length;
     // Extra links of the same subscription: their configs join this list.
     for (const extra of sub.moreUrls || []) {
       try {
         const more = await call('net.fetch', { url: extra, userAgent: ua, direct, hwid, deviceName });
-        all = all.concat(Core.subscription.parseContent(more.body, { subId: sub.id }).servers || []);
+        const parsed = Core.subscription.parseContent(more.body, { subId: sub.id });
+        all = all.concat(parsed.servers || []);
+        errors += (parsed.errors || []).length;
       } catch { /* one link failing doesn't stop the others */ }
     }
     const split = Core.subscription.splitInfoNodes(all);
@@ -529,7 +542,7 @@ async function downloadSub(sub) {
     const keep = validRegex(sub.filter) ? new RegExp(sub.filter, 'iu') : null;
     const drop = validRegex(sub.exclude) ? new RegExp(sub.exclude, 'iu') : null;
     const seen = new Set();
-    const servers = (split.servers || []).filter((s) => {
+    let servers = (split.servers || []).filter((s) => {
       const name = (s.remark || '').slice(0, 120);
       if ((keep && !keep.test(name)) || (drop && drop.test(name))) return false;
       const k = Core.links.serverKey(s);
@@ -554,11 +567,23 @@ async function downloadSub(sub) {
       return S.servers.filter((s) => s.subId === sub.id).length;
     }
     if (!servers.length) {
-      // An empty answer with the panel's device-limit flag: say that, not "empty".
-      const code = res.device === 'limit' ? 'HWID_LIMIT' : res.device === 'required' ? 'HWID_REQUIRED' : 'EMPTY';
+      // Nothing usable: links none of which could be read, the panel's device limit, or empty.
+      // The old configs stay.
+      const code = Core.subscription.updateOutcome({ servers: 0, info: 0, errors, device: res.device });
       throw Object.assign(new Error(code), { code });
     }
     sub.notice = '';
+    // Pre-resolving (an option of the subscription, as on Windows): names become the IPs the
+    // chosen resolver gives; the name stays as SNI / Host. A name without an answer stays a name.
+    if (sub.preResolve) {
+      const real = servers;
+      const ipv4Only = S.settings.dnsIpv4Only === true;
+      const resolve = (name) => call('net.preresolve', { resolver: sub.preResolve, name, ipv4Only, direct });
+      servers = await Core.preresolve.preResolveServers(real, resolve).catch(() => real);
+      // The changed configs pass the same checks as any other (a failure keeps the config by name).
+      servers = servers.map((s, i) => { if (!s.resolvedFrom) return s; try { return Core.links.normalizeServer(s); } catch { return real[i]; } });
+      logApp('info', `${sub.name || t('subLink')}: ${t('preResolvedN', { n: num(servers.filter((s) => s.resolvedFrom).length), total: num(real.length) })}`);
+    }
     // Keep the selection on the same config after an update (same connection details).
     const old = S.servers.find((s) => s.id === S.ui.selected && s.subId === sub.id);
     // Test results move over to the same configs (same connection details) in the new list.
@@ -679,7 +704,7 @@ function saveSubEdit(sub, d) {
   const next = cleanSubs([{ ...sub, ...d, name: d.name, autoName: !String(d.name || '').trim(), moreUrls: String(d.moreUrls || '') }])[0];
   if (!next || !httpUrl(d.url)) return showToast(errText('BAD_URL'), true);
   if ((String(d.filter || '').trim() && !next.filter) || (String(d.exclude || '').trim() && !next.exclude)) return showToast(t('invalidValue'), true);
-  const changed = ['url', 'filter', 'exclude', 'userAgent'].some((k) => String(next[k] || '') !== String(sub[k] || '')) || next.moreUrls.join() !== (sub.moreUrls || []).join();
+  const changed = ['url', 'filter', 'exclude', 'userAgent', 'preResolve'].some((k) => String(next[k] || '') !== String(sub[k] || '')) || next.moreUrls.join() !== (sub.moreUrls || []).join();
   Object.assign(sub, next, { id: sub.id, info: sub.info, updatedAt: sub.updatedAt });
   save('subs');
   closeSheet();
@@ -781,7 +806,11 @@ function connCard() {
       h('div', { class: 'conn-text' },
         h('span', { class: `conn-status ${on ? 'on' : ''}` }, status),
         h('span', { class: 'conn-name' }, name),
-        h('span', { class: `conn-detail ${on ? 'mono' : ''}` }, detail)),
+        // A tap on the line with the exit address copies the address (as on Windows).
+        h('span', on && S.exit ? {
+          class: 'conn-detail mono', role: 'button', tabindex: '0', 'aria-label': t('exitAt', { ip: S.exit.ip, cc: S.exit.cc }),
+          onClick: async () => { await call('clip.write', { text: S.exit.ip, sensitive: false }).catch(() => {}); showToast(t('copied')); },
+        } : { class: `conn-detail ${on ? 'mono' : ''}` }, detail)),
       on ? h('div', { class: 'speeds mono' },
         h('span', { class: 'down ltr' }, `${down} `, h('small', null, `${downU} ↓`)),
         h('span', { class: 'up ltr' }, `${up} `, h('small', null, `${upU} ↑`))) : null),
@@ -1391,6 +1420,12 @@ function viewSheet() {
           h('option', { value: '', selected: !d.via }, t('viaNone')),
           fronts.slice(0, 300).map((x) => h('option', { value: x.id, selected: d.via === x.id }, nameOf(x)))),
         h('small', null, t('subViaHint'))),
+      h('div', { class: 'field' }, h('label', null, t('sub_preResolve')),
+        h('select', { 'data-key': 'es-preResolve', onChange: (e) => { d.preResolve = e.target.value; } },
+          [['', t('sub_preResolve_off')], ['localhost', t('sub_preResolve_system')],
+            ['https://1.1.1.1/dns-query', 'Cloudflare DoH (1.1.1.1)'], ['https://8.8.8.8/dns-query', 'Google DoH (8.8.8.8)']]
+            .map(([v, label]) => h('option', { value: v, selected: (d.preResolve || '') === v }, label))),
+        h('small', null, t('sub_preResolve_help'))),
       h('button', { class: 'btn primary', onClick: () => saveSubEdit(sub, d) }, t('save')),
     ];
   } else if (sh.type === 'qr') {
