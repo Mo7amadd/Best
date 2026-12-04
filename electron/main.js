@@ -1315,7 +1315,14 @@ function createUpdater() {
     getProxyPort: () => (cores.state.running ? settings.httpPort : 0),
     // Stop the tunnel while files are swapped, then bring it back.
     // Only the proxy core restarts; a running TUN keeps its executable (moved aside) and keeps blocking.
-    beforeSwap: async () => { const was = cores.state.running; if (was) await cores.stopMain(); return was; },
+    // A core the running connection does not use is swapped without dropping it (installing mihomo
+    // while Xray runs, for example); geo files are read by the running core, so it restarts for those.
+    beforeSwap: async (id) => {
+      const core = { xray: 'xray', singbox: 'sing-box', mihomo: 'mihomo' }[id];
+      const was = cores.state.running && (!core || cores.state.core === core);
+      if (was) await cores.stopMain();
+      return was;
+    },
     afterSwap: async (_id, was) => { if (was && activeServer()) await connect(activeId).catch(reportConnectError); },
     log: (m) => cores.log('app', m),
   });
@@ -1328,8 +1335,22 @@ function createUpdater() {
 function scheduleUpdateChecks() {
   clearInterval(updateTimer);
   if (!settings.autoCheckUpdates) return;
-  setTimeout(() => checkAll().catch(() => {}), 8000);
-  updateTimer = setInterval(() => checkAll().catch(() => {}), 60 * 60 * 1000);
+  const scheduled = () => checkAll().catch(() => {}).then(() => restoreMihomoForAdmin());
+  setTimeout(scheduled, 8000);
+  updateTimer = setInterval(scheduled, 60 * 60 * 1000);
+}
+
+// Elevated, and mihomo is installed only in the user's folder (it was installed in a normal run, so
+// it is not used now): the administrator copy is fetched again from GitHub and checked like any
+// update — never copied from the user's folder — instead of asking the user to install it twice.
+// With the automatic checks only (no requests to GitHub otherwise); at most 3 tries a run.
+let mihomoRestoreTries = 0;
+async function restoreMihomoForAdmin() {
+  if (!mihomoUserOnly() || mihomoRestoreTries >= 3) return;
+  mihomoRestoreTries++;
+  cores.log('app', 'mihomo is installed only for runs without administrator rights: installing it for administrator mode');
+  try { await updater.apply('mihomo'); } catch { /* logged by the updater; tried again at the next check */ }
+  broadcast();
 }
 
 /** Download progress: only the bar moves (at most 5 times a second per item), nothing is rebuilt. */

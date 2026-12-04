@@ -38,7 +38,8 @@ function statusOf(item, id) {
   if (!item) return h('span', { class: 'dim' }, '—');
   if (item.optional && !item.installed && !item.busy) {
     // mihomo installed in a run without administrator rights: not usable in this run (see mihomoUserOnly)
-    if (id === 'mihomo' && S.mihomoUserOnly) return h('span', { class: 'upd-err', title: t('upd_mihomoUserOnly') }, icon('alert', 14), t('mihomo_userOnly'));
+    // A one-time step, not an error: shown plainly (installed on its own with the automatic checks).
+    if (id === 'mihomo' && S.mihomoUserOnly) return h('span', { class: 'upd-admin dim', title: t('upd_mihomoUserOnly') }, icon('shield', 14), t('mihomo_userOnly'));
     return h('span', { class: 'dim' }, t('upd_notInstalled'));
   }
   if (item.checking && !item.busy) return h('span', { class: 'upd-checking dim' }, h('span', { class: 'spinner' }), t('upd_checking'));
@@ -75,7 +76,7 @@ function row(r) {
     h('div', { class: 'upd-status' }, statusOf(item, r.id)),
     h('div', { class: 'upd-actions' },
       item && item.optional && !item.installed
-        ? button(t('upd_install'), { size: 'sm', variant: 'primary', icon: 'download', disabled: item.busy, onClick: () => applyOne(r.id) })
+        ? button(t(r.id === 'mihomo' && S.mihomoUserOnly ? 'upd_installAdmin' : 'upd_install'), { size: 'sm', variant: 'primary', icon: 'download', disabled: item.busy, title: r.id === 'mihomo' && S.mihomoUserOnly ? t('upd_mihomoUserOnly') : undefined, onClick: () => applyOne(r.id) })
         : null,
       item && item.optional && item.installed
         ? button(t('upd_remove'), { size: 'sm', variant: 'ghost', disabled: item.busy, onClick: () => run(() => api.resetUpdate(r.id)) })

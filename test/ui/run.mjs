@@ -860,6 +860,17 @@ try {
     assert(!(await ev(`Boolean(document.querySelector('.modal-body'))`)), 'dialog did not close');
     assert(!(await ev(`best.getState().then((s) => Boolean(s.appUpdate && s.appUpdate.busy))`)), 'an install started after cancel');
     assert(page.errors.length === 0, `errors: ${page.errors.slice(0, 2).join(' | ')}`);
+    // mihomo installed only for normal runs while elevated: a plain one-time step, not a red error
+    await ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href);
+      const items = (m.S.updates && m.S.updates.items) || {};
+      m.S.mihomoUserOnly = true;
+      m.S.updates = { ...(m.S.updates || {}), items: { ...items, mihomo: { ...(items.mihomo || {}), optional: true, installed: false, busy: false, error: '' } } };
+      m.render(); })()`); await wait(150);
+    const mh = await ev(`(() => { const r = [...document.querySelectorAll('.upd-row')].find((x) => /mihomo/.test(x.querySelector('.upd-name b').textContent)); return r ? { err: Boolean(r.querySelector('.upd-err')), status: r.querySelector('.upd-status').textContent, btn: r.querySelector('.upd-actions').textContent } : null; })()`);
+    assert(mh, 'no mihomo row');
+    assert(!mh.err && /برای حالت مدیر نصب نشده/.test(mh.status), `mihomo status: ${JSON.stringify(mh)}`);
+    assert(/نصب برای حالت مدیر/.test(mh.btn), `mihomo button: ${mh.btn}`);
+    await ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); Object.assign(m.S, await best.getState()); m.render(); })()`);
     await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
   });
 
