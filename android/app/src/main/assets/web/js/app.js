@@ -103,6 +103,8 @@ function cleanSubs(list) {
     preResolve: Core.preresolve.PRE_RESOLVERS.includes(x.preResolve) ? x.preResolve : '',
     filter: validRegex(x.filter),
     exclude: validRegex(x.exclude),
+    // After each update: '' = as "Test after updating" in Settings, 'none', or a test of its configs.
+    afterUpdate: ['none', 'tcp', 'real'].includes(x.afterUpdate) ? x.afterUpdate : '',
     autoUpdateHours: Number.isInteger(x.autoUpdateHours) && x.autoUpdateHours >= 0 && x.autoUpdateHours <= 720 ? x.autoUpdateHours : 0,
     updatedAt: Number(x.updatedAt) || Number(x.lastUpdate) || 0,
     notice: Core.util.cleanText(x.notice || '', 300),
@@ -472,6 +474,27 @@ function deleteDuplicates() {
   showToast(t('deletedN', { n: num(drop.size) }));
 }
 
+/** The config of the connection (being) made: never deleted by the list tools. */
+const inUseId = () => (S.vpn.phase !== 'idle' && S.vpn.phase !== 'error' ? connectedId : '');
+
+/** VLESS / Trojan without TLS or REALITY at an internet address: unencrypted on the wire (not the config in use). */
+function insecureOf(list = visibleServers()) {
+  const used = inUseId();
+  return list.filter((s) => s.id !== used && Core.xray.isInsecure(s));
+}
+
+function deleteInsecure() {
+  const ids = new Set(insecureOf().map((s) => s.id));
+  if (!ids.size) return showToast(t('nothingToDelete'));
+  S.servers = S.servers.filter((s) => !ids.has(s.id));
+  if (ids.has(S.ui.selected)) S.ui.selected = '';
+  for (const id of ids) { delete S.delays[id]; delete S.speeds[id]; }
+  save('servers');
+  save('ui');
+  logApp('info', `${ids.size} unencrypted config(s) removed`);
+  showToast(t('deletedN', { n: num(ids.size) }));
+}
+
 async function copyAllLinks() {
   const links = [];
   for (const s of visibleServers()) { try { links.push(Core.links.toLink(s)); } catch { /* groups / JSON have no link */ } }
@@ -480,12 +503,21 @@ async function copyAllLinks() {
   showToast(t('copiedN', { n: num(links.length) }));
 }
 
-/** After a subscription update: test its configs (and drop the failed ones) when the user asked for it. */
+/**
+ * After a subscription update its configs are tested: as its editor says ("After each update":
+ * TCP ping or real delay), or else when "Test after updating" is on (real delay); then the failed
+ * ones are dropped if asked. A test already running (the user's own) is never stopped for it.
+ */
 async function afterSubUpdate(sub) {
-  if (!S.ui.autoTest) return;
+  const kind = sub.afterUpdate === 'none' ? '' : sub.afterUpdate || (S.ui.autoTest ? 'real' : '');
+  if (!kind) return;
   const list = S.servers.filter((s) => s.subId === sub.id);
-  await testAll('real', list);
-  if (S.ui.autoDelete) deleteFailed(list, true);
+  if (!list.length) return;
+  const name = Core.util.cleanText(sub.name || t('subLink'), 40);
+  if (S.testing) { logApp('warning', `test after the update of ${name} skipped: another test is running`); return; }
+  logApp('info', `after the update of ${name}: testing its configs`);
+  await testAll(kind, list);
+  if (S.ui.autoTest && S.ui.autoDelete) deleteFailed(list, true);
 }
 
 function stopTests() {
@@ -1385,6 +1417,11 @@ function viewSheet() {
       h('div', { class: 'group' },
         h('button', { class: 'item', onClick: () => { closeSheet(); deleteFailed(); } }, icon('close', 19, 1.8), h('div', { class: 'item-main' }, t('delFailed'))),
         h('button', { class: 'item', onClick: () => { closeSheet(); deleteDuplicates(); } }, icon('copy', 19, 1.8), h('div', { class: 'item-main' }, t('delDup'))),
+        (() => {
+          const n = insecureOf().length;
+          return h('button', { class: 'item', onClick: () => { if (n) { S.sheet = { type: 'delInsecure' }; render(); } else { closeSheet(); showToast(t('nothingToDelete')); } } },
+            icon('shield', 19, 1.8), h('div', { class: 'item-main' }, n ? `${t('delInsecure')} (${num(n)})` : t('delInsecure')));
+        })(),
         h('button', { class: 'item', onClick: () => { closeSheet(); copyAllLinks(); } }, icon('link', 19, 1.8), h('div', { class: 'item-main' }, t('copyAll')))),
     ];
   } else if (sh.type === 'subInfo') {
@@ -1466,6 +1503,14 @@ function viewSheet() {
         h('button', { class: sh.out === v ? 'on' : '', 'data-key': v, onClick: () => { sh.out = v; render(); } }, label))),
       h('button', { class: 'btn primary', onClick: () => addRuleFromSheet(sh) }, t('save')),
     ];
+  } else if (sh.type === 'delInsecure') {
+    title = t('delInsecure');
+    body = [
+      h('div', { class: 'note' }, h('span', null, t('delInsecureQ', { n: num(insecureOf().length) }))),
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn', style: { flex: '1' }, onClick: closeSheet }, t('cancel')),
+        h('button', { class: 'btn primary', style: { flex: '1', background: 'var(--bad)', boxShadow: 'none' }, onClick: () => { closeSheet(); deleteInsecure(); } }, t('delete'))),
+    ];
   } else if (sh.type === 'removeSub') {
     const sub = S.subs.find((x) => x.id === sh.id);
     if (!sub) return null;
@@ -1533,6 +1578,11 @@ function viewSheet() {
             ['https://1.1.1.1/dns-query', 'Cloudflare DoH (1.1.1.1)'], ['https://8.8.8.8/dns-query', 'Google DoH (8.8.8.8)']]
             .map(([v, label]) => h('option', { value: v, selected: (d.preResolve || '') === v }, label))),
         h('small', null, t('sub_preResolve_help'))),
+      h('div', { class: 'field' }, h('label', null, t('sub_afterUpdate')),
+        h('select', { 'data-key': 'es-afterUpdate', onChange: (e) => { d.afterUpdate = e.target.value; } },
+          [['', t('sub_afterUpdate_default')], ['none', t('sub_afterUpdate_off')], ['tcp', t('testTcp')], ['real', t('testReal')]]
+            .map(([v, label]) => h('option', { value: v, selected: (d.afterUpdate || '') === v }, label))),
+        h('small', null, t('sub_afterUpdate_help'))),
       h('button', { class: 'btn primary', onClick: () => saveSubEdit(sub, d) }, t('save')),
     ];
   } else if (sh.type === 'qr') {

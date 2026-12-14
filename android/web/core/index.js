@@ -36,7 +36,7 @@ module.exports = {
   },
   routing: { sanitizeRule: routing.sanitizeRule, effectiveRouting: routing.effectiveRouting },
   util: { cleanText: util.cleanText, randomId: util.randomId },
-  xray: { needsSingBox: xray.needsSingBox, isUnencrypted: xray.isUnencrypted, needsLoopback: xray.needsLoopback },
+  xray: { needsSingBox: xray.needsSingBox, isUnencrypted: xray.isUnencrypted, isInsecure: xray.isInsecure, needsLoopback: xray.needsLoopback },
   android: {
     buildConfig: android.buildAndroidConfig,
     buildDelayConfig: android.buildDelayConfig,
