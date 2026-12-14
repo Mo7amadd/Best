@@ -40,6 +40,11 @@ export function openSubEditor(id) {
         { value: 'https://1.1.1.1/dns-query', label: 'Cloudflare DoH (1.1.1.1)' },
         { value: 'https://8.8.8.8/dns-query', label: 'Google DoH (8.8.8.8)' },
       ], draft.preResolve || '', (v) => { draft.preResolve = v; }), { help: t('sub_preResolve_help') }),
+      field(t('sub_afterUpdate'), select([
+        { value: '', label: t('sub_afterUpdate_off') },
+        { value: 'tcping', label: t('test_tcping') },
+        { value: 'real', label: t('test_real') },
+      ], draft.afterUpdate || '', (v) => { draft.afterUpdate = v; }), { help: t('sub_afterUpdate_help') }),
       field(t('sub_autoHours'), input(String(draft.autoUpdateHours || 0), (v) => { draft.autoUpdateHours = Number.parseInt(v, 10) || 0; }, { type: 'number', min: 0, max: 720, dir: 'ltr' })),
       h('div', { class: 'switch-row' }, h('div', { class: 'txt' }, h('span', null, t('sub_enabled'))),
         (function sw() { const el = toggle(draft.enabled, (v) => { draft.enabled = v; el.setAttribute('aria-checked', String(v)); }, { label: t('sub_enabled') }); return el; })())),

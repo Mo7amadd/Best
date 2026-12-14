@@ -221,6 +221,7 @@ function sanitizeSub(s) {
     // Pre-resolve the servers' names with this resolver on every update ('' = off).
     preResolve: preresolve.PRE_RESOLVERS.includes(s.preResolve) ? s.preResolve : '',
     autoUpdateHours: Number.isInteger(s.autoUpdateHours) && s.autoUpdateHours >= 0 && s.autoUpdateHours <= 720 ? s.autoUpdateHours : 0,
+    afterUpdate: ['tcping', 'real'].includes(s.afterUpdate) ? s.afterUpdate : '', // test the servers after each update
     lastUpdate: Number.isFinite(s.lastUpdate) ? s.lastUpdate : 0,
     info: {
       upload: Number(info.upload) || 0, download: Number(info.download) || 0,
@@ -1197,7 +1198,26 @@ async function updateSubs(ids, why = '') {
     broadcast();
   }
   if (list.length > 1) { const bad = results.filter((r) => !r.ok).length; cores.log('app', `subscriptions updated: ${results.length - bad} done${bad ? `, ${bad} failed` : ''}`); }
+  const follow = results.filter((r) => r.ok && r.count).map((r) => subs.find((s) => s.id === r.id)).filter((s) => s && s.afterUpdate);
+  if (follow.length) testAfterSubUpdate(follow).catch((e) => cores.log('app', `test error: ${e.message}`)); // not waited for
   return results;
+}
+
+/**
+ * What a subscription asks for after an update ("afterUpdate"): its servers are tested, TCP ping or
+ * real delay, like a test started from the list (shown there, results kept). A test already
+ * running — the user's own — is never stopped for it.
+ */
+async function testAfterSubUpdate(list) {
+  for (const kind of ['tcping', 'real']) {
+    const these = list.filter((s) => s.afterUpdate === kind);
+    const ids = servers.filter((s) => these.some((x) => x.id === s.subId)).map((s) => s.id);
+    if (!ids.length) continue;
+    const names = these.map((x) => cleanText(x.name, 40)).join(', ');
+    if (testRun) { cores.log('app', `[Warning] test after the update of ${names} skipped: another test is running`); continue; }
+    cores.log('app', `after the update of ${names}: testing its servers`);
+    await runTests(ids, kind);
+  }
 }
 
 function scheduleSubUpdates() {

@@ -6,7 +6,7 @@ import { MAC } from './i18n-mac.js';
 const fa = {
   exitIp_copy: 'برای کپی کلیک کنید',
   col_num_menu: 'شماره‌ی ردیف',
-  sub_preResolve: 'پیش‌حل اسم سرورها', sub_preResolve_off: 'خاموش', sub_preResolve_system: 'DNS همین کامپیوتر', sub_preResolve_help: 'با هر به‌روزرسانی، اسم سرورها با این DNS به IP تبدیل می‌شود (برای پنل‌هایی که نشانی ورودی را با DNS خودشان می‌دهند، یا وقتی DNS شبکه جواب‌ها را عوض می‌کند). اسم برای TLS و Host می‌ماند. اگر جوابی نیاید، همان اسم می‌ماند.',
+  sub_preResolve: 'پیش‌حل اسم سرورها', sub_preResolve_off: 'خاموش', sub_afterUpdate: 'بعد از هر به‌روزرسانی', sub_afterUpdate_off: 'کاری نکن', sub_afterUpdate_help: 'سرورهای این اشتراک بعد از هر به‌روزرسانی (دستی یا زمان‌بندی‌شده) خودکار تست می‌شوند و نتیجه در فهرست می‌ماند. اگر تست دیگری در حال اجرا باشد، این تست انجام نمی‌شود.', sub_preResolve_system: 'DNS همین کامپیوتر', sub_preResolve_help: 'با هر به‌روزرسانی، اسم سرورها با این DNS به IP تبدیل می‌شود (برای پنل‌هایی که نشانی ورودی را با DNS خودشان می‌دهند، یا وقتی DNS شبکه جواب‌ها را عوض می‌کند). اسم برای TLS و Host می‌ماند. اگر جوابی نیاید، همان اسم می‌ماند.',
   NO_VALID_SERVERS: 'هیچ‌کدام از لینک‌های این اشتراک خوانده نشد (شاید پروتکلی که Best نمی‌شناسد)؛ سرورهای قبلی سر جایشان ماندند.',
   f_hopInterval: 'فاصله‌ی پرش پورت (ثانیه)', f_hopInterval_help: 'هر چند ثانیه پورت عوض شود؛ یک عدد یا بازه مثل 5-15 (کمترین ۵). خالی = پیش‌فرض هسته (۳۰).',
   // MASQUE
@@ -181,7 +181,7 @@ const fa = {
 const en = {
   exitIp_copy: 'Click to copy',
   col_num_menu: 'Row number',
-  sub_preResolve: 'Pre-resolve server names', sub_preResolve_off: 'Off', sub_preResolve_system: 'This computer’s DNS', sub_preResolve_help: 'On every update the server names are turned into IPs with this DNS (for panels that give their entry addresses through their own DNS, or when the network’s DNS changes answers). The name stays for TLS and Host. Without an answer the name stays.',
+  sub_preResolve: 'Pre-resolve server names', sub_preResolve_off: 'Off', sub_afterUpdate: 'After each update', sub_afterUpdate_off: 'Nothing', sub_afterUpdate_help: 'The servers of this subscription are tested after every update (by hand or on schedule) and the results stay in the list. Skipped while another test runs.', sub_preResolve_system: 'This computer’s DNS', sub_preResolve_help: 'On every update the server names are turned into IPs with this DNS (for panels that give their entry addresses through their own DNS, or when the network’s DNS changes answers). The name stays for TLS and Host. Without an answer the name stays.',
   NO_VALID_SERVERS: 'None of the links in this subscription could be read (perhaps a protocol Best does not know); the previous servers were kept.',
   f_hopInterval: 'Port hop interval (seconds)', f_hopInterval_help: 'How often the port changes: one number or a range such as 5-15 (at least 5). Empty = the core default (30).',
   // MASQUE
@@ -347,7 +347,7 @@ const en = {
 const ru = {
   exitIp_copy: 'Нажмите, чтобы скопировать',
   col_num_menu: 'Номер строки',
-  sub_preResolve: 'Заранее разрешать имена серверов', sub_preResolve_off: 'Выкл.', sub_preResolve_system: 'DNS этого компьютера', sub_preResolve_help: 'При каждом обновлении имена серверов превращаются в IP через этот DNS (для панелей, выдающих адреса входа через свой DNS, или когда DNS сети подменяет ответы). Имя остаётся для TLS и Host. Если ответа нет, имя остаётся.',
+  sub_preResolve: 'Заранее разрешать имена серверов', sub_preResolve_off: 'Выкл.', sub_afterUpdate: 'После каждого обновления', sub_afterUpdate_off: 'Ничего', sub_afterUpdate_help: 'Серверы этой подписки проверяются после каждого обновления (вручную или по расписанию), результаты остаются в списке. Пропускается, если уже идёт другая проверка.', sub_preResolve_system: 'DNS этого компьютера', sub_preResolve_help: 'При каждом обновлении имена серверов превращаются в IP через этот DNS (для панелей, выдающих адреса входа через свой DNS, или когда DNS сети подменяет ответы). Имя остаётся для TLS и Host. Если ответа нет, имя остаётся.',
   NO_VALID_SERVERS: 'Ни одну ссылку этой подписки не удалось прочитать (возможно, протокол, который Best не знает); прежние серверы сохранены.',
   f_hopInterval: 'Интервал смены порта (с)', f_hopInterval_help: 'Как часто меняется порт: одно число или диапазон, например 5-15 (не меньше 5). Пусто — по умолчанию ядра (30).',
   // MASQUE
@@ -514,7 +514,7 @@ const zh = {
   exitIp_copy: '点击复制',
   col_num_menu: '行号',
   sub_preResolve: '预解析服务器名称',
-  sub_preResolve_off: '关闭',
+  sub_preResolve_off: '关闭', sub_afterUpdate: '每次更新后', sub_afterUpdate_off: '不操作', sub_afterUpdate_help: '每次更新（手动或定时）后自动测试此订阅的服务器，结果保留在列表中。如果已有其他测试在运行，则跳过。',
   sub_preResolve_system: '本机 DNS',
   sub_preResolve_help: '每次更新时用此 DNS 把服务器名称解析为 IP（适用于通过自有 DNS 分配入口地址的面板，或网络 DNS 会篡改应答的情况）。名称仍用于 TLS 和 Host。没有应答时保留名称。',
   NO_VALID_SERVERS: '此订阅中的链接都无法读取（可能是 Best 不支持的协议）；已保留之前的服务器。',
