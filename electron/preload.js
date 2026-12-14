@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('best', {
   duplicateServer: invoke('server:duplicate'),
   removeDuplicates: invoke('server:removeDuplicates'),
   removeFailed: invoke('server:removeFailed'),
+  removeInsecure: invoke('server:removeInsecure'),
   moveServer: invoke('server:move'),
   importText: invoke('server:importText'),
   importClipboard: invoke('server:importClipboard'),

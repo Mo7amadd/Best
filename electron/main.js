@@ -36,7 +36,7 @@ const hwid = require('../src/core/hwid');
 const { serverHasIpv6 } = require('./ipv6probe');
 const { sanitizeSettings, sanitizeRouting, DEFAULT_ROUTING, DEFAULT_SETTINGS } = require('../src/core/settings');
 const { effectiveRouting, importRules, exportRules, profileFromPanelRouting } = require('../src/core/routing');
-const { needsSingBox, isUnencrypted, hysteriaNeedsXray } = require('../src/core/xray-config');
+const { needsSingBox, isUnencrypted, isInsecure, hysteriaNeedsXray } = require('../src/core/xray-config');
 const { singBoxOutbound } = require('../src/core/singbox-config');
 const { pickCore } = require('../src/core/group');
 const { parseHosts } = require('../src/core/dns');
@@ -288,7 +288,7 @@ function publicServer(s) {
     subId: s.subId || '', network: s.network || '', tls: s.tls || '', transport: transportLabel(s),
     core: coreOf(s),
     via: s.via || '', members: s.protocol === 'group' ? s.members : undefined, memberSub: s.memberSub, strategy: s.strategy,
-    delay: s.delay, speed: s.speed, udp: s.udp, usageUp: s.usageUp, usageDown: s.usageDown, plain: isUnencrypted(s),
+    delay: s.delay, speed: s.speed, udp: s.udp, usageUp: s.usageUp, usageDown: s.usageDown, plain: isUnencrypted(s), insecure: isInsecure(s),
   };
 }
 
@@ -1754,6 +1754,15 @@ function registerIpc() {
     const seen = new Set();
     const before = servers.length;
     servers = servers.filter((s) => { const k = serverKey(s); if (seen.has(k) && s.id !== activeId) return false; seen.add(k); return true; });
+    saveServers();
+    broadcast();
+    return before - servers.length;
+  });
+  // Unencrypted servers at public addresses (VLESS / Trojan without TLS or REALITY): never the one in use.
+  handle('server:removeInsecure', () => {
+    const before = servers.length;
+    servers = servers.filter((s) => !(isInsecure(s) && s.id !== activeId));
+    if (before !== servers.length) cores.log('app', `${before - servers.length} unencrypted server(s) removed`);
     saveServers();
     broadcast();
     return before - servers.length;

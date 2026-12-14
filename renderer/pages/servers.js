@@ -522,6 +522,19 @@ function addMenu(anchor) {
   ]);
 }
 
+/** VLESS / Trojan without TLS or REALITY at public addresses: removed after a confirmation (with their number). */
+function removeInsecureItem() {
+  const n = S.servers.filter((s) => s.insecure && s.id !== S.activeId).length;
+  return {
+    label: n ? `${t('removeInsecure')} (${num(n)})` : t('removeInsecure'), icon: 'shield', danger: true, disabled: !n,
+    onClick: async () => {
+      if (!(await confirmDialog({ title: t('removeInsecure'), message: t('removeInsecure_confirm', { n: num(n) }), confirmLabel: t('delete'), danger: true }))) return;
+      const done = await run(() => api.removeInsecure());
+      toast(t('t_removed', { n: num(done || 0) }), 'success');
+    },
+  };
+}
+
 function testMenu(anchor) {
   const ids = (ui.selected.size ? selectedIds() : sortedList().map((s) => s.id));
   const testing = ui.testing.kind;
@@ -536,6 +549,7 @@ function testMenu(anchor) {
     'sep',
     { label: t('removeDuplicates'), icon: 'copy', onClick: async () => { const n = await run(() => api.removeDuplicates()); toast(t('t_removed', { n: num(n || 0) }), 'success'); } },
     { label: t('removeFailed'), icon: 'trash', danger: true, onClick: async () => { const n = await run(() => api.removeFailed()); toast(t('t_removed', { n: num(n || 0) }), 'success'); } },
+    removeInsecureItem(),
   ]);
 }
 

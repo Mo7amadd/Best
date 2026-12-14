@@ -24,9 +24,24 @@ function needsSingBox(server) {
 
 const PRIVATE_ADDR = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|localhost$|::1$|f[cd][0-9a-f]{2}:)/i;
 
-/** VLESS / Trojan with no TLS: unencrypted on the wire. */
+/** VLESS / Trojan with no TLS or REALITY (and VLESS without its own encryption): unencrypted on the wire. */
 function isUnencrypted(s) {
-  return ['vless', 'trojan'].includes(s.protocol) && !s.tls;
+  return ['vless', 'trojan'].includes(s.protocol) && !s.tls && !(s.protocol === 'vless' && s.encryption && s.encryption !== 'none');
+}
+
+// Names that never leave the local network (RFC 2606 / 6761 / 8375 and common home-router suffixes).
+const PRIVATE_DOMAIN = /(^|\.)(lan|localdomain|example|invalid|localhost|test|local|home\.arpa|internal)$/i;
+
+/**
+ * Unencrypted over the internet: an unencrypted server (see isUnencrypted) at a public address. The
+ * "insecure" servers of v2rayN 8.0.4 (InsecureNodeChecker): the same rule as Xray 26's refusal.
+ */
+function isInsecure(s) {
+  if (!isUnencrypted(s)) return false;
+  const a = String(s.address || '').trim().replace(/^\[|\]$/g, '').replace(/\.$/, '').replace(/^::ffff:/i, '');
+  if (!a || PRIVATE_ADDR.test(a)) return false;
+  if (/^[\d.]+$/.test(a) || a.includes(':')) return true; // a public IP
+  return a.includes('.') && !PRIVATE_DOMAIN.test(a); // a name without a dot is a local host name
 }
 
 /**
@@ -443,4 +458,4 @@ function buildXrayTestConfig(servers, settings, basePort, { socks = false } = {}
   };
 }
 
-module.exports = { viaLoopback, loopbackInbound, withXrayStats, withServerDns, buildXrayConfig, buildXrayTestConfig, needsSingBox, hysteriaNeedsXray, needsLoopback, isUnencrypted, proxyOutbound, XRAY_PROTOCOLS, LOOPBACK_FINAL_RULE };
+module.exports = { viaLoopback, loopbackInbound, withXrayStats, withServerDns, buildXrayConfig, buildXrayTestConfig, needsSingBox, hysteriaNeedsXray, needsLoopback, isUnencrypted, isInsecure, proxyOutbound, XRAY_PROTOCOLS, LOOPBACK_FINAL_RULE };
