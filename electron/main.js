@@ -517,15 +517,25 @@ setInterval(() => {
   try {
     const dir = path.join(dataDir(), 'logs');
     fs.mkdirSync(dir, { recursive: true });
-    fs.appendFileSync(path.join(dir, `best-${new Date().toISOString().slice(0, 10)}.log`), `${lines.join('\n')}\n`);
+    const file = path.join(dir, `best-${new Date().toISOString().slice(0, 10)}.log`);
+    // A day's file stops at LOG_FILE_MAX: it then moves to best-DATE.1.log (the one before is
+    // dropped), so a core that floods its log keeps at most twice that a day.
+    let size = 0;
+    try { size = fs.statSync(file).size; } catch { /* first line of the day */ }
+    if (size >= LOG_FILE_MAX) {
+      fs.rmSync(file.replace(/\.log$/, '.1.log'), { force: true });
+      fs.renameSync(file, file.replace(/\.log$/, '.1.log'));
+    }
+    fs.appendFileSync(file, `${lines.join('\n')}\n`);
   } catch { /* disk full / no access: drop */ }
 }, 2000);
+const LOG_FILE_MAX = 20 * 1024 * 1024;
 /** Log files older than 7 days are removed. */
 function pruneLogFiles() {
   try {
     const dir = path.join(dataDir(), 'logs');
     for (const f of fs.readdirSync(dir)) {
-      if (/^best-\d{4}-\d{2}-\d{2}\.log$/.test(f) && Date.now() - fs.statSync(path.join(dir, f)).mtimeMs > 7 * 86400000) fs.rmSync(path.join(dir, f), { force: true });
+      if (/^best-\d{4}-\d{2}-\d{2}(\.1)?\.log$/.test(f) && Date.now() - fs.statSync(path.join(dir, f)).mtimeMs > 7 * 86400000) fs.rmSync(path.join(dir, f), { force: true });
     }
   } catch { /* no folder yet */ }
 }
