@@ -253,6 +253,8 @@ html[dir="rtl"] .tun-btn { padding: 0 6px 0 12px; }
 .search input { width: 170px; border: 0; background: transparent; color: var(--text); font-size: 13px; outline: none; }
 .subinfo { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 0 16px 6px; padding: 7px 14px; background: var(--sunken); border: 1px solid var(--border-soft); border-radius: 10px; font-size: 12px; color: var(--text-3); }
 .subinfo b { color: var(--text); font-weight: 600; }
+/* Panel links (Support, web page) stay inside the line: the strip is as tall as one without them. */
+.subinfo .btn.sm { min-height: 22px; margin-block: -4px; padding: 0 8px; }
 .usage { display: inline-flex; align-items: center; gap: 8px; }
 .usage-bar { width: 90px; height: 6px; border-radius: 3px; background: var(--off); overflow: hidden; }
 .usage-bar span { display: block; height: 100%; background: var(--accent); }
