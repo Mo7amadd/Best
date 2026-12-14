@@ -20,7 +20,7 @@ The SHA-256 of each file is shown next to it on the release page. Best checks it
 ### What it does
 
 - **Three cores, chosen for you.** Xray, sing-box and (optionally) mihomo. For each server, Best picks a core that can actually run it.
-- **Every common link and subscription.** VLESS (REALITY, XHTTP, Vision, VLESS Encryption), VMess, Trojan, Shadowsocks (including 2022), Hysteria2, TUIC, WireGuard, AnyTLS, Naive, SOCKS and HTTP. Subscriptions can be plain links, base64, Clash / mihomo YAML or Xray JSON.
+- **Every common link and subscription.** VLESS (REALITY, XHTTP, Vision, VLESS Encryption), VMess, Trojan, Shadowsocks (including 2022), Hysteria2, TUIC, WireGuard (also .conf files), MASQUE, AnyTLS, Naive, SOCKS and HTTP. Subscriptions can be plain links, base64, Clash / mihomo YAML, Xray JSON or SIP008.
 - **Subscriptions with a device limit.** Panels such as 3x-ui and Remnawave can limit how many devices use one subscription; Best sends the device ID (HWID) they ask for. It is made up and different for each panel, not your hardware ID, and your computer's name is not sent.
 - **System proxy or TUN.** In TUN mode all apps go through the tunnel, DNS included. If the core stops, traffic stays blocked instead of leaking.
 - **Routing.** Global, "my country direct" (for any country), direct, plus your own rules and ad blocking.
@@ -72,7 +72,7 @@ The core programs are not kept in the repository. Download them from their own r
 - [Xray-core](https://github.com/XTLS/Xray-core/releases) (`Xray-windows-64.zip`): copy `xray.exe`, `geoip.dat`, `geosite.dat` and `LICENSE` to `resources\cores\xray`
 - [sing-box](https://github.com/SagerNet/sing-box/releases) (`sing-box-…-windows-amd64.zip`): copy `sing-box.exe`, `libcronet.dll` and `LICENSE` to `resources\cores\sing-box`
 
-Best 1.0.5 ships Xray 26.11.9 and sing-box 1.14.4.
+Best 1.0.6 ships Xray 26.11.9 and sing-box 1.14.9.
 
 - `npm start` runs Best.
 - `npm test` runs the unit and fuzz tests. `npm run test:ui`, `test:perf` and `test:soak` drive the app itself.
@@ -105,7 +105,7 @@ Best is free software under the [GNU General Public License v3.0 or later](LICEN
 ### Возможности
 
 - **Три ядра, Best выбирает сам.** Xray, sing-box и (по желанию) mihomo. Для каждого сервера Best выбирает ядро, которое действительно может его запустить.
-- **Все распространённые ссылки и подписки.** VLESS (REALITY, XHTTP, Vision, VLESS Encryption), VMess, Trojan, Shadowsocks (включая 2022), Hysteria2, TUIC, WireGuard, AnyTLS, Naive, SOCKS и HTTP. Подписки: обычные ссылки, base64, YAML Clash / mihomo или JSON Xray.
+- **Все распространённые ссылки и подписки.** VLESS (REALITY, XHTTP, Vision, VLESS Encryption), VMess, Trojan, Shadowsocks (включая 2022), Hysteria2, TUIC, WireGuard (и файлы .conf), MASQUE, AnyTLS, Naive, SOCKS и HTTP. Подписки: обычные ссылки, base64, YAML Clash / mihomo, JSON Xray или SIP008.
 - **Подписки с лимитом устройств.** Панели вроде 3x-ui и Remnawave могут ограничивать число устройств на одну подписку; Best присылает нужный им ID устройства (HWID). Он придуманный и свой для каждой панели, это не настоящий ID оборудования, а имя компьютера не отправляется.
 - **Системный прокси или TUN.** В режиме TUN через туннель идут все программы, включая DNS. Если ядро останавливается, трафик блокируется, а не уходит напрямую.
 - **Маршрутизация.** Глобальный режим, «моя страна напрямую» (для любой страны), напрямую, а также свои правила и блокировка рекламы.
@@ -157,7 +157,7 @@ npm install
 - [Xray-core](https://github.com/XTLS/Xray-core/releases) (`Xray-windows-64.zip`): скопируйте `xray.exe`, `geoip.dat`, `geosite.dat` и `LICENSE` в `resources\cores\xray`
 - [sing-box](https://github.com/SagerNet/sing-box/releases) (`sing-box-…-windows-amd64.zip`): скопируйте `sing-box.exe`, `libcronet.dll` и `LICENSE` в `resources\cores\sing-box`
 
-В Best 1.0.5 входят Xray 26.11.9 и sing-box 1.14.4.
+В Best 1.0.6 входят Xray 26.11.9 и sing-box 1.14.9.
 
 - `npm start` запускает Best.
 - `npm test` запускает модульные и фазз-тесты. `npm run test:ui`, `test:perf` и `test:soak` проверяют само приложение.
@@ -192,7 +192,7 @@ Best — свободная программа под лицензией [GNU Ge
 ### امکانات
 
 - **سه هسته، بدون دردسر انتخاب.** Xray، sing-box و به‌دلخواه mihomo. برنامه برای هر سرور هسته‌ای را انتخاب می‌کند که واقعاً آن را اجرا می‌کند.
-- **همه‌ی لینک‌ها و اشتراک‌های رایج.** VLESS (با REALITY، XHTTP، Vision و VLESS Encryption)، VMess، Trojan، Shadowsocks (همراه 2022)، Hysteria2، TUIC، WireGuard، AnyTLS، Naive، SOCKS و HTTP. اشتراک می‌تواند لینک ساده، base64، YAML کلش و mihomo یا JSON ایکس‌ری باشد.
+- **همه‌ی لینک‌ها و اشتراک‌های رایج.** VLESS (با REALITY، XHTTP، Vision و VLESS Encryption)، VMess، Trojan، Shadowsocks (همراه 2022)، Hysteria2، TUIC، WireGuard (فایل .conf هم)، MASQUE، AnyTLS، Naive، SOCKS و HTTP. اشتراک می‌تواند لینک ساده، base64، YAML کلش و mihomo، JSON ایکس‌ری یا SIP008 باشد.
 - **اشتراک‌هایی که تعداد دستگاه را محدود می‌کنند.** پنل‌هایی مثل 3x-ui و Remnawave می‌توانند تعداد دستگاه‌های هر اشتراک را محدود کنند؛ Best شناسه‌ی دستگاهی (HWID) را که می‌خواهند می‌فرستد. این شناسه ساختگی و برای هر پنل جداست، نه شناسه‌ی واقعی سخت‌افزار، و اسم کامپیوتر فرستاده نمی‌شود.
 - **پراکسی سیستم یا TUN.** در حالت TUN همه‌ی برنامه‌ها و DNS از تونل رد می‌شوند. اگر هسته متوقف شود، ترافیک بسته می‌ماند و بیرون نمی‌رود.
 - **مسیریابی.** همه از پروکسی، «کشور من مستقیم» (برای هر کشوری)، همه مستقیم، و قانون‌های دلخواه و مسدود کردن تبلیغات.
@@ -248,7 +248,7 @@ npm install
 - از [Xray-core](https://github.com/XTLS/Xray-core/releases) فایل <code dir="ltr">Xray-windows-64.zip</code>: فایل‌های <code dir="ltr">xray.exe</code>، <code dir="ltr">geoip.dat</code>، <code dir="ltr">geosite.dat</code> و <code dir="ltr">LICENSE</code> را در <code dir="ltr">resources\cores\xray</code> بگذارید.
 - از [sing-box](https://github.com/SagerNet/sing-box/releases) فایل <code dir="ltr">sing-box-…-windows-amd64.zip</code>: فایل‌های <code dir="ltr">sing-box.exe</code>، <code dir="ltr">libcronet.dll</code> و <code dir="ltr">LICENSE</code> را در <code dir="ltr">resources\cores\sing-box</code> بگذارید.
 
-نسخه‌ی 1.0.5 برنامه با Xray 26.11.9 و sing-box 1.14.4 منتشر شده است.
+نسخه‌ی 1.0.6 برنامه با Xray 26.11.9 و sing-box 1.14.9 منتشر شده است.
 
 - دستور <code dir="ltr">npm start</code> برنامه را اجرا می‌کند.
 - دستور <code dir="ltr">npm test</code> تست‌های واحد و تست‌های بازی (fuzz) را اجرا می‌کند. دستورهای <code dir="ltr">npm run test:ui</code>، <code dir="ltr">test:perf</code> و <code dir="ltr">test:soak</code> خود برنامه را آزمایش می‌کنند.
@@ -283,7 +283,7 @@ Best 是一款快速、注重隐私的 Windows 和 macOS 代理客户端，基�
 ### 功能
 
 - **三个内核，自动选择。** Xray、sing-box 以及（可选的）mihomo。Best 会为每个服务器选择真正能运行它的内核。
-- **支持所有常见链接和订阅。** VLESS（REALITY、XHTTP、Vision、VLESS Encryption）、VMess、Trojan、Shadowsocks（包括 2022）、Hysteria2、TUIC、WireGuard、AnyTLS、Naive、SOCKS 和 HTTP。订阅可以是普通链接、base64、Clash / mihomo YAML 或 Xray JSON。
+- **支持所有常见链接和订阅。** VLESS（REALITY、XHTTP、Vision、VLESS Encryption）、VMess、Trojan、Shadowsocks（包括 2022）、Hysteria2、TUIC、WireGuard（也支持 .conf 文件）、MASQUE、AnyTLS、Naive、SOCKS 和 HTTP。订阅可以是普通链接、base64、Clash / mihomo YAML、Xray JSON 或 SIP008。
 - **限制设备数量的订阅。** 3x-ui 和 Remnawave 等面板可以限制每个订阅的设备数量；Best 会发送它们需要的设备 ID（HWID）。该 ID 是生成的，每个面板各不相同，并非真实的硬件 ID，也不会发送计算机名称。
 - **系统代理或 TUN。** 在 TUN 模式下，所有应用（包括 DNS）都经过隧道。如果内核停止，流量会被阻断，而不会泄漏。
 - **路由。** 全局、“本国直连”（任何国家均可）、直连，以及自定义规则和广告拦截。
@@ -335,7 +335,7 @@ npm install
 - [Xray-core](https://github.com/XTLS/Xray-core/releases)（`Xray-windows-64.zip`）：将 `xray.exe`、`geoip.dat`、`geosite.dat` 和 `LICENSE` 复制到 `resources\cores\xray`
 - [sing-box](https://github.com/SagerNet/sing-box/releases)（`sing-box-…-windows-amd64.zip`）：将 `sing-box.exe`、`libcronet.dll` 和 `LICENSE` 复制到 `resources\cores\sing-box`
 
-Best 1.0.5 附带 Xray 26.11.9 和 sing-box 1.14.4。
+Best 1.0.6 附带 Xray 26.11.9 和 sing-box 1.14.9。
 
 - `npm start` 运行 Best。
 - `npm test` 运行单元测试和模糊测试。`npm run test:ui`、`test:perf` 和 `test:soak` 对应用本身进行测试。
