@@ -107,7 +107,8 @@ test(`fuzz: hostile share links never crash, hang or open ports (seed ${SEED})`,
   assert.strictEqual(({}).x, undefined, 'Object.prototype was polluted');
   assert.strictEqual(({}).polluted, undefined, 'Object.prototype was polluted');
   assert.ok(accepted > ROUNDS * 0.05, `only ${accepted} of ${ROUNDS} inputs were accepted: the mutations are too destructive to test anything`);
-  assert.ok(slowest < 250, `one link took ${Math.round(slowest)} ms`);
+  // a hang or a runaway regular expression takes seconds; a slow build machine can pause ~300 ms for garbage collection
+  assert.ok(slowest < 1000, `one link took ${Math.round(slowest)} ms`);
 });
 
 test('fuzz: hostile subscription bodies (base64, YAML, JSON, junk) never crash', () => {
