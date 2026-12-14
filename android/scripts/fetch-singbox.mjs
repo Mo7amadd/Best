@@ -10,12 +10,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 
-const VERSION = '1.14.7';
+const VERSION = '1.14.9';
 const ARCHIVES = {
-  'arm64-v8a': { name: `sing-box-${VERSION}-android-arm64.tar.gz`, sha256: 'e0d981727db9714441caab2e4d08e70a00a98184bd7b75701270a0b85b34b2e3' },
-  'armeabi-v7a': { name: `sing-box-${VERSION}-android-arm.tar.gz`, sha256: 'fd0e7cbdd4a03f0be3719cdb2894506c6a86a34ee4065aed9d24f97e1c5fd925' },
-  x86_64: { name: `sing-box-${VERSION}-android-amd64.tar.gz`, sha256: '5a52cc25b0968699f4af73a0f9cd0f3a3f75de3c158df3ecda33bfdf9a44b990' },
-  x86: { name: `sing-box-${VERSION}-android-386.tar.gz`, sha256: 'a9c4ff213064bace9311b91ee31b5c352c35b0460fc520ea946942eb42eb8619' },
+  'arm64-v8a': { name: `sing-box-${VERSION}-android-arm64.tar.gz`, sha256: 'b938e6e136bcf461d0c805a7f97499ee2cb19182df27d8f3af678a4601709b00' },
+  'armeabi-v7a': { name: `sing-box-${VERSION}-android-arm.tar.gz`, sha256: 'da0279ff743ce54c5a532bf2e7ca46cdc9ae883c9fa63b7beeb93f2f14aa8b27' },
+  x86_64: { name: `sing-box-${VERSION}-android-amd64.tar.gz`, sha256: '94d17f9606f7fd121f9b6180eb326adfe4d94a03d43b063c44b04ecc59df787b' },
+  x86: { name: `sing-box-${VERSION}-android-386.tar.gz`, sha256: '9b74fc0426914eccc7e8c1f817ec9c1b63948fbe6be22261e47e420f6e28c9b3' },
 };
 // Files taken from each archive (by base name) and what they are called in the APK.
 const TAKE = { 'sing-box': 'libsingbox.so', 'libcronet.so': 'libcronet.so' };
