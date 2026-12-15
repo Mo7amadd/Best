@@ -180,21 +180,23 @@ function streamSettings(s, settings) {
   return ss;
 }
 
+// The flat outbound form (address, port and the user's fields side by side). Xray reads it since
+// 26.x; the nested "vnext" / "servers" lists are gone from its next releases.
 function outboundSettings(s) {
   switch (s.protocol) {
     case 'vmess':
-      return { vnext: [{ address: s.address, port: s.port, users: [{ id: s.uuid, security: s.cipher || 'auto' }] }] };
+      return { address: s.address, port: s.port, id: s.uuid, security: s.cipher || 'auto' };
     case 'vless':
-      return { vnext: [{ address: s.address, port: s.port, users: [{ id: s.uuid, encryption: s.encryption || 'none', flow: s.flow || '' }] }] };
+      return { address: s.address, port: s.port, id: s.uuid, encryption: s.encryption || 'none', flow: s.flow || '' };
     case 'trojan':
-      return { servers: [{ address: s.address, port: s.port, password: s.password }] };
+      return { address: s.address, port: s.port, password: s.password };
     case 'shadowsocks':
-      return { servers: [{ address: s.address, port: s.port, method: s.cipher, password: s.password }] };
+      return { address: s.address, port: s.port, method: s.cipher, password: s.password };
     case 'socks':
     case 'http': {
       const server = { address: s.address, port: s.port };
-      if (s.username) server.users = [{ user: s.username, pass: s.password || '' }];
-      return { servers: [server] };
+      if (s.username) Object.assign(server, { user: s.username, pass: s.password || '' });
+      return server;
     }
     case 'wireguard': {
       const peer = {

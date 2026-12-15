@@ -33,6 +33,35 @@ function xrayOutboundAllowed(o) {
   return !unsafeXrayJson(o);
 }
 
+// Where each protocol kept its server in Xray's old nested outbound form.
+const XRAY_NESTED = { vless: 'vnext', vmess: 'vnext', trojan: 'servers', shadowsocks: 'servers', socks: 'servers', http: 'servers' };
+
+/**
+ * Old Xray outbound form -> the flat one: settings.vnext[0] / servers[0] (and its single user)
+ * become address, port, id, password… side by side, as Xray's next releases only read that.
+ * Lists with more than one server or user are left as they are (Xray refuses those anyway, with
+ * its own message). With an address already at the top, the nested list was never read: dropped.
+ */
+function flatXrayOutbound(o) {
+  const list = isObj(o) && XRAY_NESTED[o.protocol];
+  if (!list || !isObj(o.settings)) return o;
+  const key = (obj, name) => Object.keys(obj).find((k) => k.toLowerCase() === name);
+  const st = o.settings;
+  const nested = key(st, list);
+  if (!nested) return o;
+  const rest = Object.fromEntries(Object.entries(st).filter(([k]) => k !== nested));
+  if (key(st, 'address')) return { ...o, settings: rest };
+  const arr = st[nested];
+  if (!Array.isArray(arr) || arr.length !== 1 || !isObj(arr[0])) return o;
+  const entry = arr[0];
+  const usersKey = key(entry, 'users');
+  const users = usersKey ? entry[usersKey] : [];
+  if (!Array.isArray(users) || users.length > 1 || (users.length && !isObj(users[0]))) return o;
+  if (!users.length && list === 'vnext') return o;
+  const server = Object.fromEntries(Object.entries(entry).filter(([k]) => k !== usersKey));
+  return { ...o, settings: { ...rest, ...server, ...(users[0] || {}) } };
+}
+
 /**
  * Remove, at any depth, keys that make a core read or write local files or run programs
  * (sing-box *_path / *_directory / executable*, openconnect wrappers, Xray masterKeyLog and TLS
@@ -89,7 +118,7 @@ function sanitizeConfig(config, core, ownTags = []) {
       // Rules bound to inbounds Best does not create (api, reverse bridges…) are dropped.
       out.routing.rules = out.routing.rules.filter((r) => isObj(r) && asList(r.inboundTag).every((t) => ownTags.includes(t)));
     }
-    if (Array.isArray(out.outbounds)) out.outbounds = out.outbounds.filter(xrayOutboundAllowed);
+    if (Array.isArray(out.outbounds)) out.outbounds = out.outbounds.filter(xrayOutboundAllowed).map(flatXrayOutbound);
   } else {
     for (const k of SB_KEEP) if (src[k] !== undefined) out[k] = JSON.parse(JSON.stringify(src[k]));
     const level = isObj(src.log) && SB_LEVELS.includes(src.log.level) ? src.log.level : 'warn';
@@ -208,7 +237,7 @@ function hardenRaw(config, core) {
     for (const k of ['api', 'reverse', 'metrics', 'stats']) delete c[k];
     c.log = { loglevel: isObj(c.log) && XRAY_LEVELS.includes(c.log.loglevel) ? c.log.loglevel : 'warning' };
     if (isObj(c.policy)) delete c.policy.system;
-    if (Array.isArray(c.outbounds)) c.outbounds = c.outbounds.filter(xrayOutboundAllowed);
+    if (Array.isArray(c.outbounds)) c.outbounds = c.outbounds.filter(xrayOutboundAllowed).map(flatXrayOutbound);
     if (Array.isArray(c.inbounds)) c.inbounds = c.inbounds.filter((i) => isObj(i) && ['socks', 'http', 'mixed', 'dokodemo-door', 'tunnel'].includes(i.protocol));
   } else {
     for (const k of ['experimental', 'services', 'certificate']) delete c[k];
@@ -222,4 +251,4 @@ function hardenRaw(config, core) {
   return stripDangerous(c);
 }
 
-module.exports = { withOwnInbounds, xrayTestConfig, sanitizeConfig, hardenRaw, stripDangerous };
+module.exports = { withOwnInbounds, xrayTestConfig, sanitizeConfig, hardenRaw, stripDangerous, flatXrayOutbound };
