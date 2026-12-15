@@ -20,7 +20,7 @@ test('built-in profiles cannot disappear and ids stay unique', () => {
   assert.equal(r.activeId, 'p-x');
 });
 
-test('imports v2rayN routing rules (compound, block alias, string port)', () => {
+test('imports routing rules in the common JSON format (compound, block alias, string port)', () => {
   const v2 = JSON.stringify([
     { remarks: 'block ads', outboundTag: 'block', domain: ['geosite:category-ads-all'] },
     { remarks: 'ir', outboundTag: 'direct', domain: ['domain:ir', 'geosite:category-ir'], enabled: true },

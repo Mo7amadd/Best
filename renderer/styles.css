@@ -624,7 +624,7 @@ html[dir="rtl"] .upd-banner { padding: 10px 16px 10px 10px; }
 .trow { grid-template-columns: minmax(170px, 300px) minmax(120px, 230px) 60px minmax(130px, 210px) minmax(150px, 220px) minmax(80px, 120px); column-gap: 16px; }
 /* Soft, light blur (like frosted text) instead of dark blocks. */
 .blurred { filter: blur(3.6px); opacity: 1; color: var(--text-2); text-shadow: 0 0 7px color-mix(in srgb, var(--text) 55%, transparent); font-family: Inter, sans-serif; letter-spacing: .4px; }
-/* Connection card without a power button (v2rayN style). */
+/* Connection card without a power button. */
 .conn.conn-nopower { grid-template-columns: minmax(220px, 1fr) auto; }
 .conn.conn-nopower.engaged { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .conn-nopower .status { flex-wrap: wrap; }

@@ -1,6 +1,6 @@
 'use strict';
 // Packs dist/win-unpacked into dist/Best-v<version>-portable.zip with the "portable" marker,
-// so the extracted app keeps its data in .\data next to Best.exe (like v2rayN).
+// so the extracted app keeps its data in .\data next to Best.exe.
 // Uses the tar.exe that ships with Windows 10+ (it can write zip files).
 
 const fs = require('fs');

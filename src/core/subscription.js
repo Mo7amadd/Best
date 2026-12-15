@@ -21,7 +21,7 @@ function extractLines(text) {
 }
 
 /**
- * JSON subscriptions (3x-ui "JSON" output, v2rayN custom configs): one full core config, or an
+ * JSON subscriptions (3x-ui "JSON" output, custom configs of other clients): one full core config, or an
  * array of them, each with an optional "remarks". Returns null when the text is not such JSON.
  */
 function parseJsonConfigs(text, subId) {

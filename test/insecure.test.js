@@ -1,5 +1,5 @@
 'use strict';
-// Unencrypted servers at public addresses (v2rayN 8.0.4 "insecure" servers, Xray 26's refusal).
+// Unencrypted servers at public addresses ("insecure" servers, Xray 26's refusal).
 const test = require('node:test');
 const assert = require('node:assert');
 const { isInsecure, isUnencrypted } = require('../src/core/xray-config');

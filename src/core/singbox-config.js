@@ -3,7 +3,7 @@ const { checkSs2022Key } = require('./util');
 // Build sing-box (1.12+ schema) configs.
 //  - buildSingBoxConfig: sing-box as the proxy core (used for Hysteria2 / TUIC).
 //  - buildTunConfig:     sing-box TUN front-end that captures all system traffic and hands it
-//                        to the local core's SOCKS inbound (same approach as v2rayN).
+//                        to the local core's SOCKS inbound.
 //  - buildSingBoxTestConfig: per-server HTTP inbounds for latency / speed tests.
 
 const RULESET_BASE = 'https://raw.githubusercontent.com/SagerNet';

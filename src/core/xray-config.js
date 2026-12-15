@@ -33,8 +33,8 @@ function isUnencrypted(s) {
 const PRIVATE_DOMAIN = /(^|\.)(lan|localdomain|example|invalid|localhost|test|local|home\.arpa|internal)$/i;
 
 /**
- * Unencrypted over the internet: an unencrypted server (see isUnencrypted) at a public address. The
- * "insecure" servers of v2rayN 8.0.4 (InsecureNodeChecker): the same rule as Xray 26's refusal.
+ * Unencrypted over the internet: an unencrypted server (see isUnencrypted) at a public address,
+ * the same rule as Xray 26's refusal.
  */
 function isInsecure(s) {
   if (!isUnencrypted(s)) return false;
@@ -245,7 +245,7 @@ function userRules(routing) {
   const rules = [];
   for (const r of routing.rules || []) {
     if (!r.enabled) continue;
-    // All matchers of one rule must match together (AND), as in Xray / v2rayN.
+    // All matchers of one rule must match together (AND), as in Xray.
     const rule = { type: 'field', outboundTag: r.outbound };
     if (r.domain && r.domain.length) rule.domain = r.domain;
     if (r.ip && r.ip.length) rule.ip = r.ip;

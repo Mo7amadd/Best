@@ -1,12 +1,12 @@
 'use strict';
-// Routing profiles (like v2rayN "rule sets") with compound rules.
+// Routing profiles (named rule sets) with compound rules.
 //
 // Stored model:
 //   { activeId, country, domainStrategy, singboxStrategy, profiles: [Profile] }
 //   Profile = { id, name, base: 'global' | 'bypass-local' | 'direct', blockAds, builtin, rules: [Rule] }
 //   Rule    = { id, enabled, remark, outbound: 'proxy'|'direct'|'block',
 //               domain[], ip[], port[], process[], network: ''|'tcp'|'udp'|'tcp,udp', protocol[] }
-//   All non-empty matchers of one rule must match (AND), exactly like Xray / v2rayN rules.
+//   All non-empty matchers of one rule must match (AND), exactly like Xray rules.
 //
 // The config builders consume the flattened "effective routing" from effectiveRouting().
 
@@ -117,7 +117,7 @@ function effectiveRouting(routing) {
 }
 
 /**
- * Import rules from text: v2rayN routing JSON (array of rules, or an object with "rules"),
+ * Import rules from text: the common routing JSON (array of rules, or an object with "rules"),
  * a Best export, or a Xray "routing" object. Returns { rules, name }.
  */
 function importRules(text) {
@@ -151,7 +151,7 @@ function importRules(text) {
   return { rules, name: cleanText(name, 60) };
 }
 
-/** Export a profile's rules in the v2rayN rule format (also understood by Best's importer). */
+/** Export a profile's rules in the common routing JSON format (also understood by Best's importer). */
 function exportRules(profile) {
   return profile.rules.map((r) => {
     const o = { remarks: r.remark || undefined, outboundTag: r.outbound, enabled: r.enabled };

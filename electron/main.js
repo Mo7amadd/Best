@@ -50,7 +50,7 @@ const ICONS = app.isPackaged ? path.join(process.resourcesPath, 'icons') : path.
 const APP_ORIGIN = 'app://best';
 const MAX_SUB_BYTES = 10 * 1024 * 1024;
 
-// Portable mode (like v2rayN): a file named "portable" next to Best.exe keeps all data in .\data.
+// Portable mode: a file named "portable" next to Best.exe keeps all data in .\data.
 // Data is still encrypted with Windows DPAPI, so it opens only on the same Windows account;
 // use Settings › Export backup to move it to another computer.
 const PORTABLE = app.isPackaged && fs.existsSync(path.join(path.dirname(process.execPath), 'portable'));
@@ -1663,7 +1663,7 @@ const ipcActions = {
       await cores.stopTun();
       broadcast();
     } else if (!before.tun && settings.tun && !cores.state.running) {
-      // Like v2rayN: TUN carries all traffic by itself, so switching it on connects right away;
+      // TUN carries all traffic by itself, so switching it on connects right away;
       // the system proxy is not needed for it (and stays as the user set it).
       if (activeServer()) {
         try { await connect(activeId); } catch (e) { settings = { ...settings, tun: false }; saveSettings(); reportConnectError(e); }

@@ -1,4 +1,4 @@
-// Routing page: profiles (like v2rayN rule sets), compound rules, import/export, global options.
+// Routing page: profiles (named rule sets), compound rules, import/export, global options.
 
 import { h, icon, button, toggle, select, drawer, field, input, segmented, confirmDialog, modal, toast, showMenu } from '../dom.js';
 import { t, num } from '../i18n.js';

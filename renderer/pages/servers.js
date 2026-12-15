@@ -18,7 +18,7 @@ function connectionCard() {
   const active = S.servers.find((s) => s.id === S.activeId);
   const running = Boolean(S.core.running);
   const st = S.settings;
-  // Like v2rayN there is no power button: choosing a server starts the core, and the system proxy
+  // There is no power button: choosing a server starts the core, and the system proxy
   // (or TUN) decides whether traffic actually goes through it.
   const engaged = running && (st.proxyMode === 'on' || st.proxyMode === 'pac' || st.tun);
   let statusText;

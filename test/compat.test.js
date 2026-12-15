@@ -1,5 +1,5 @@
 'use strict';
-// Links and subscriptions other clients write (fixed in v2rayN 8.0 too): WebSocket early data in
+// Links and subscriptions other clients write: WebSocket early data in
 // sing-box, the old all-base64 SOCKS link, SIP008 subscriptions and the Hysteria2 hop interval.
 const test = require('node:test');
 const assert = require('node:assert');

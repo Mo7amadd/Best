@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   webdavDir: 'Best',
   defaultFingerprint: '', // TLS fingerprint for servers whose link has none ('' = leave as is)
   hy2UpMbps: 0, // Hysteria2 bandwidth when the link has none (0 = automatic)
+  hy2HopInterval: '', // Hysteria2 port hop interval when the link has none: seconds or "5-15" ('' = the core's own)
   hy2DownMbps: 0,
   sbMux: false, // sing-box multiplex (the server must support it)
   sbMuxProtocol: 'h2mux',
@@ -91,7 +92,7 @@ const DEFAULT_ROUTING = Object.freeze({
 });
 
 const ENUMS = {
-  language: ['fa', 'en', 'ru', 'zh'],
+  language: ['fa', 'en', 'ru', 'zh', 'ar', 'pt'],
   theme: ['dark', 'light', 'midnight', 'graphite', 'paper', 'sky', 'system'],
   accent: ['green', 'blue', 'purple', 'orange', 'pink'],
   density: ['comfortable', 'compact'],
@@ -157,7 +158,7 @@ function sanitizeSettings(input) {
   out.tunMtu = int(src.tunMtu, 1280, 65535, d.tunMtu);
   const bypass = cleanText(src.proxyBypass ?? d.proxyBypass, 4096);
   out.proxyBypass = /^[A-Za-z0-9.*;:<>_\-[\]]*$/.test(bypass) ? bypass : d.proxyBypass;
-  // The old default (a v2rayN name) becomes automatic again; a name the user typed is kept.
+  // The old default (a compatibility name) becomes automatic again; a name the user typed is kept.
   out.subUserAgent = String(src.subUserAgent || '') === 'v2rayN/7.15.0' ? '' : cleanText(src.subUserAgent ?? d.subUserAgent, 128);
   out.subHwidName = cleanText(src.subHwidName ?? d.subHwidName, 40).replace(/[^\x20-\x7e]/g, '').replace(/\s+/g, ' ').trim();
   out.subAutoUpdateHours = int(src.subAutoUpdateHours, 0, 720, 0);
@@ -165,6 +166,10 @@ function sanitizeSettings(input) {
   out.speedTestUrl = httpUrl(src.speedTestUrl, d.speedTestUrl);
   out.defaultFingerprint = ['', 'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', 'random', 'randomized'].includes(src.defaultFingerprint) ? src.defaultFingerprint : '';
   out.hy2UpMbps = int(src.hy2UpMbps, 0, 100000, 0);
+  // Seconds or a range "5-15"; both ends at least 5, as the cores require (the same rule as a link's).
+  const hop = /^(\d{1,4})s?(?:-(\d{1,4})s?)?$/.exec(cleanText(src.hy2HopInterval, 16));
+  out.hy2HopInterval = hop && Number(hop[1]) >= 5 && (!hop[2] || Number(hop[2]) >= Number(hop[1]))
+    ? (hop[2] && hop[2] !== hop[1] ? `${Number(hop[1])}-${Number(hop[2])}` : String(Number(hop[1]))) : '';
   out.hy2DownMbps = int(src.hy2DownMbps, 0, 100000, 0);
   out.sbMuxProtocol = ['h2mux', 'smux', 'yamux'].includes(src.sbMuxProtocol) ? src.sbMuxProtocol : 'h2mux';
   out.sbMuxMax = int(src.sbMuxMax, 1, 32, 4);
