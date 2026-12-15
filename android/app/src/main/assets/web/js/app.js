@@ -1403,9 +1403,11 @@ function viewSettings() {
     h('div', { class: 'title-row' }, h('h1', null, t('settings'))),
     h('div', { class: 'section-label' }, t('appearance')),
     glass('div', 'group', null,
-      h('div', { class: 'item' }, h('div', { class: 'item-main' }, t('language'))),
-      h('div', { class: 'item', style: { borderTop: '0', paddingTop: '0' } },
-        h('div', { class: 'pick' }, LANGS.map(([code, label]) => h('button', { class: S.settings.language === code ? 'on' : '', 'data-key': code, onClick: () => setS({ language: code }) }, label)))),
+      // One row with the language in use; the list opens in a sheet (it no longer fits in one row).
+      h('button', { class: 'item', 'data-key': 'language', onClick: () => openSheet({ type: 'language' }) },
+        h('div', { class: 'item-main' }, t('language')),
+        h('span', { class: 'value' }, (LANGS.find(([code]) => code === S.settings.language) || LANGS[0])[1]),
+        h('span', { style: { display: 'inline-flex', color: 'var(--text3)', transform: `rotate(${isRtl() ? 90 : -90}deg)` } }, icon('chevron', 16, 2))),
       h('div', { class: 'item' }, h('div', { class: 'item-main' }, t('theme')),
         h('div', { class: 'pick' }, [['dark', t('dark')], ['light', t('light')]].map(([v, label]) => h('button', { class: S.settings.theme === v ? 'on' : '', 'data-key': v, onClick: () => setS({ theme: v }) }, label)))),
       h('button', { class: 'item', onClick: () => { S.ui.glass = !S.ui.glass; S.ui.glassSet = true; save('ui'); applyLook(); render(); } },
@@ -1569,6 +1571,12 @@ function viewSheet() {
   } else if (sh.type === 'licenses') {
     title = t('licenses');
     body = [glass('div', 'group', null, h('div', { class: 'item log-line ltr', dir: 'ltr', style: { wordBreak: 'normal', overflowWrap: 'anywhere' } }, NOTICES))];
+  } else if (sh.type === 'language') {
+    title = t('language');
+    body = [h('div', { class: 'group', style: { padding: '6px' } },
+      LANGS.map(([code, label]) => h('button', { class: `opt ${S.settings.language === code ? 'on' : ''}`, 'data-key': code, lang: code,
+        onClick: () => { S.settings = Core.settings.sanitizeSettings({ ...S.settings, language: code }); save('settings'); closeSheet(); applyLook(); render(); } },
+      h('span', { class: 'item-main' }, label), h('span', { class: 'radio' }))))];
   } else if (sh.type === 'country') {
     title = t('myCountry');
     const auto = phoneRegion();
