@@ -28,8 +28,19 @@ const steps = [
   coresHere
     ? { name: 'sample configs with the real cores', cmd: process.execPath, args: ['scripts/validate-configs.js'] }
     : { name: 'sample configs with the real cores', skip: 'the cores are not in resources\\cores' },
-  quick ? { name: 'interface tests', skip: '--quick' } : { name: 'interface tests', cmd: npmCmd, args: ['run', 'test:ui'] },
+  quick ? { name: 'interface tests', skip: '--quick' } : { name: 'interface tests', cmd: npmCmd, args: ['run', 'test:ui'], before: otherBest },
 ];
+
+/**
+ * Another Best (installed or portable) takes the window focus and moves windows around: the
+ * interface tests then fail by the dozen for no reason. Returns why the step cannot run, or ''.
+ */
+function otherBest() {
+  const open = process.platform === 'win32'
+    ? /"Best\.exe"/i.test(spawnSync('tasklist', ['/FI', 'IMAGENAME eq Best.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8' }).stdout || '')
+    : spawnSync('pgrep', ['-x', 'Best']).status === 0;
+  return open ? 'another Best is open (installed or portable): close it from its tray icon and run again' : '';
+}
 
 /** Runs a step with its output shown as it comes; resolves to { ok, seconds, tail }. */
 function runStep(step) {
@@ -100,6 +111,8 @@ function waitMac(id) {
   }
   for (const step of steps) {
     if (step.skip) { results.push({ name: step.name, skipped: step.skip }); continue; }
+    const blocked = step.before && step.before();
+    if (blocked) { console.log(`\n!! ${step.name}: ${blocked}\n`); results.push({ name: step.name, ok: false, seconds: 0, tail: [blocked] }); continue; }
     console.log(`\n== ${step.name}\n`);
     results.push({ name: step.name, ...(await runStep(step)) });
   }
