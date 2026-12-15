@@ -964,12 +964,86 @@ function tabs() {
   if (!items.some(([id]) => id === S.ui.tab)) S.ui.tab = 'all';
   // Each tab as wide as its name (no "moha @…"); the row scrolls sideways when they don't all fit.
   // The capsule stays still; only its inside scrolls, so its rounded edge is never cut.
+  const drag = S.tabDrag && S.tabDrag.on ? S.tabDrag : null;
   return glass('div', 'seg sm tabs-wrap', { 'data-key': 'tabs' },
-    h('div', { class: 'tabs-scroll' },
+    h('div', { class: `tabs-scroll ${drag ? 'tab-carry' : ''}` },
       items.map(([id, label, count]) => h('button', {
-        class: S.ui.tab === id ? 'on' : '', 'data-key': id,
-        onClick: () => { S.ui.tab = id; save('ui'); render(); },
+        class: [S.ui.tab === id ? 'on' : '', drag && drag.id === id ? 'drag-src' : '', drag && drag.target === id ? `tab-drop-${drag.after ? 'after' : 'before'}` : ''].filter(Boolean).join(' '),
+        'data-key': id, 'data-tab': id,
+        onClick: () => { if (Date.now() - tabDropAt < 500) return; S.ui.tab = id; save('ui'); render(); },
+        onTouchstart: (e) => tabTouchStart(e, id),
+        onTouchmove: tabTouchMove,
+        onTouchend: tabTouchEnd,
+        onTouchcancel: tabTouchEnd,
+        onContextmenu: (e) => { if (S.tabDrag) e.preventDefault(); },
       }, h('b', { dir: 'auto' }, label), h('span', null, num(count))))));
+}
+
+// A long press on a subscription's tab, then a slide sideways, moves it: the subscriptions keep that
+// order (the cards on Subscriptions too). "All" and "Manual" stay first. Before the press is long
+// enough, a move scrolls the row as usual.
+let tabDropAt = 0;
+function tabTouchStart(e, id) {
+  if (id === 'all' || id === 'manual' || e.touches.length !== 1) return;
+  const p = e.touches[0];
+  const drag = { id, x: p.clientX, y: p.clientY, on: false, target: '', after: false };
+  drag.timer = setTimeout(() => {
+    if (S.tabDrag !== drag) return;
+    drag.on = true;
+    render();
+  }, 450);
+  S.tabDrag = drag;
+}
+function tabTouchMove(e) {
+  const drag = S.tabDrag;
+  if (!drag) return;
+  const p = e.touches[0];
+  if (!drag.on) {
+    if (Math.abs(p.clientX - drag.x) > 10 || Math.abs(p.clientY - drag.y) > 10) { clearTimeout(drag.timer); S.tabDrag = null; }
+    return;
+  }
+  e.preventDefault(); // the row does not scroll while a tab is carried
+  const row = e.currentTarget.parentElement;
+  const box = row.getBoundingClientRect();
+  if (p.clientX < box.left + 36) row.scrollLeft -= 10;
+  else if (p.clientX > box.right - 36) row.scrollLeft += 10;
+  let target = '';
+  let after = false;
+  for (const b of row.querySelectorAll('button[data-tab]')) {
+    const id = b.getAttribute('data-tab');
+    if (id === 'all' || id === 'manual') continue;
+    const r = b.getBoundingClientRect();
+    if (p.clientX >= r.left && p.clientX <= r.right) {
+      const right = p.clientX > r.left + r.width / 2;
+      target = id;
+      after = isRtl() ? !right : right; // "after" in the subscriptions' order
+      break;
+    }
+  }
+  if (target === drag.id) target = '';
+  if (target !== drag.target || after !== drag.after) { drag.target = target; drag.after = after; render(); }
+}
+function tabTouchEnd() {
+  const drag = S.tabDrag;
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  S.tabDrag = null;
+  if (!drag.on) return;
+  tabDropAt = Date.now();
+  if (drag.target) moveSub(drag.id, drag.target, drag.after);
+  render();
+}
+
+/** Puts one subscription before (or after) another one; the order is saved. */
+function moveSub(id, target, after) {
+  const sub = S.subs.find((x) => x.id === id);
+  if (!sub || id === target) return;
+  const rest = S.subs.filter((x) => x.id !== id);
+  const at = rest.findIndex((x) => x.id === target);
+  if (at < 0) return;
+  rest.splice(after ? at + 1 : at, 0, sub);
+  S.subs = rest;
+  save('subs');
 }
 
 function delayCell(s) {
