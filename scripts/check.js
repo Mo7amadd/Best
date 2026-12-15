@@ -32,14 +32,15 @@ const steps = [
 ];
 
 /**
- * Another Best (installed or portable) takes the window focus and moves windows around: the
- * interface tests then fail by the dozen for no reason. Returns why the step cannot run, or ''.
+ * Another Best (installed or portable) can take the window focus: the interface tests still pass
+ * with it open (44/44 on 2026-12-16), but a focus check may fail now and then. Only a note, since
+ * the tunnel this computer uses may run through it. Returns the note, or ''.
  */
 function otherBest() {
   const open = process.platform === 'win32'
     ? /"Best\.exe"/i.test(spawnSync('tasklist', ['/FI', 'IMAGENAME eq Best.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8' }).stdout || '')
     : spawnSync('pgrep', ['-x', 'Best']).status === 0;
-  return open ? 'another Best is open (installed or portable): close it from its tray icon and run again' : '';
+  return open ? 'another Best is open (installed or portable): a failed window-focus check may come from it, not from the code' : '';
 }
 
 /** Runs a step with its output shown as it comes; resolves to { ok, seconds, tail }. */
@@ -111,10 +112,12 @@ function waitMac(id) {
   }
   for (const step of steps) {
     if (step.skip) { results.push({ name: step.name, skipped: step.skip }); continue; }
-    const blocked = step.before && step.before();
-    if (blocked) { console.log(`\n!! ${step.name}: ${blocked}\n`); results.push({ name: step.name, ok: false, seconds: 0, tail: [blocked] }); continue; }
+    const note = step.before && step.before();
+    if (note) console.log(`\n!! ${step.name}: ${note}`);
     console.log(`\n== ${step.name}\n`);
-    results.push({ name: step.name, ...(await runStep(step)) });
+    const r = await runStep(step);
+    if (note && !r.ok) r.tail.push(note);
+    results.push({ name: step.name, ...r });
   }
   if (mac) {
     if (macRun.error) results.push({ name: 'macOS tests (GitHub)', ok: false, seconds: 0, tail: [macRun.error] });
