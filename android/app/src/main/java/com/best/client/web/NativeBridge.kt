@@ -224,6 +224,13 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         .put("locale", Locale.getDefault().toLanguageTag())
         .put("debug", BuildConfig.DEBUG)
         .put("lowEnd", lowEnd())
+        .put("tv", isTv())
+
+    /** An Android TV (a remote, no touch): the page takes the arrow keys and draws a focus ring. */
+    private fun isTv(): Boolean = try {
+        activity.getSystemService(android.app.UiModeManager::class.java).currentModeType ==
+            android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    } catch (_: Exception) { false }
 
     /** A phone with little memory (under 3 GB, or one Android calls low-RAM): the page draws less. */
     private fun lowEnd(): Boolean = try {

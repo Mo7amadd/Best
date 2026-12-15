@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV home-screen banner (320 x 180): the Best "b" on the logo background. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="@color/logo_bg"
+        android:pathData="M0,0 L320,0 L320,180 L0,180 Z" />
+    <group
+        android:scaleX="1.4"
+        android:scaleY="1.4"
+        android:translateX="81.6"
+        android:translateY="15.8">
+        <path
+            android:pathData="M42,30 L42,76"
+            android:strokeWidth="8"
+            android:strokeColor="#3DD68C"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M42,62 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0"
+            android:strokeWidth="8"
+            android:strokeColor="#3DD68C" />
+    </group>
+</vector>

@@ -9,6 +9,7 @@ import { createEditor } from './editor.js';
 import { createUpdates } from './updates.js';
 import { createMore } from './more.js';
 import { NOTICES } from './notices.js';
+import { startRemote } from './tv.js';
 
 const Core = globalThis.BestCore;
 const root = document.getElementById('app');
@@ -1917,10 +1918,14 @@ setInterval(() => { if (S.vpn.phase === 'connected') tickConn(); }, 1000);
 // Back in sight: one full redraw (nothing was drawn while hidden).
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 
+startRemote();
+
 async function start() {
   try {
     const hello = await call('hello');
     S.info = hello.info || {};
+    // Android TV: a focus ring and a narrower column in the middle of the wide screen.
+    if (S.info.tv) document.body.classList.add('tv');
     if (hello.insets) {
       document.documentElement.style.setProperty('--top', `${hello.insets.top || 0}px`);
       document.documentElement.style.setProperty('--bottom', `${hello.insets.bottom || 0}px`);
