@@ -75,10 +75,11 @@ const MAC = process.platform === 'darwin';
 const CMD_BIT = MAC ? 4 : 2;
 const CMD_PROP = MAC ? 'metaKey' : 'ctrlKey';
 const CHECK_TIMEOUT = 30000; // one stuck check must not hang the whole run
-// UI_ONLY=<text>: run only the checks whose name contains it (quicker while fixing one thing).
-const ONLY = process.env.UI_ONLY || '';
+// UI_ONLY=<text>[|<text>…]: run only the checks whose name contains one of them (quicker while
+// fixing one thing; add the check that sets up what it needs, e.g. the servers it imports).
+const ONLY = (process.env.UI_ONLY || '').split('|').filter(Boolean);
 async function check(name, fn, ms = CHECK_TIMEOUT) {
-  if (ONLY && !name.includes(ONLY)) return;
+  if (ONLY.length && !ONLY.some((o) => name.includes(o))) return;
   let timer;
   const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${ms / 1000} s`)), ms); });
   try { await Promise.race([fn(), limit]); results.push([true, name]); } catch (e) { results.push([e instanceof Skip ? 'skip' : false, name, String(e.message || e).split('\n')[0]]); } finally { clearTimeout(timer); }
