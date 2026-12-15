@@ -83,6 +83,7 @@ function withDefaults(s, settings) {
   if (o.protocol === 'hysteria2') {
     if (!o.upMbps && settings.hy2UpMbps) o.upMbps = settings.hy2UpMbps;
     if (!o.downMbps && settings.hy2DownMbps) o.downMbps = settings.hy2DownMbps;
+    if (!o.hopInterval && o.hopPorts && settings.hy2HopInterval) o.hopInterval = settings.hy2HopInterval;
   }
   if (settings.sbMux) o.sbMux = { protocol: settings.sbMuxProtocol, max: settings.sbMuxMax, padding: settings.sbMuxPadding };
   return o;
