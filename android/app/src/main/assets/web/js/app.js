@@ -1219,7 +1219,38 @@ function viewRouting() {
         h('button', { class: 'icon-btn', 'aria-label': t('delete'), onClick: () => setRouting((x) => { const ap = activeProfile(x); ap.rules = ap.rules.filter((y) => y.id !== r.id); }) }, icon('trash', 17, 1.8))))
         : h('div', { class: 'item' }, h('div', { class: 'item-main' }, h('small', null, t('noRules')))),
       h('button', { class: 'item', onClick: () => openSheet({ type: 'rule', text: '', out: 'direct' }) },
-        icon('plus', 19, 1.8), h('div', { class: 'item-main', style: { color: 'var(--accent)' } }, t('addRule')))));
+        icon('plus', 19, 1.8), h('div', { class: 'item-main', style: { color: 'var(--accent)' } }, t('addRule'))),
+      h('button', { class: 'item', onClick: () => openSheet({ type: 'ruleImport', url: '' }) },
+        icon('download', 19, 1.8), h('div', { class: 'item-main', style: { color: 'var(--accent)' } }, t('rulesImport')))));
+}
+
+/**
+ * Rules from a JSON list (Best's export, or the common "rules" lists with outboundTag / domain / ip),
+ * given as text or as a link to one (fetched like a subscription): added to "My rules".
+ */
+async function importRulesFrom(source) {
+  let text = String(source || '').trim();
+  if (!text) return showToast(t('rulesBad'), true);
+  try {
+    if (/^https?:\/\/\S+$/i.test(text)) {
+      const res = await call('net.fetch', { url: text.slice(0, 2000), userAgent: 'Best', direct: !S.settings.subViaProxy, hwid: false });
+      text = String((res && res.body) || '');
+    }
+    const { rules } = Core.routing.importRules(text.slice(0, 5 * 1024 * 1024));
+    setRouting((r) => { activeProfile(r).rules.push(...rules); });
+    closeSheet();
+    logApp('info', `${rules.length} routing rule(s) imported`);
+    showToast(t('rulesImportedN', { n: num(rules.length) }));
+  } catch (e) {
+    showToast(e && e.message === 'INVALID_RULES' ? t('rulesBad') : errText(e && e.code), true);
+  }
+}
+
+async function scanRules() {
+  try {
+    const got = await call('pick.scan', { hint: t('scanHint'), torch: t('torch'), close: t('close') });
+    if (got) await importRulesFrom(typeof got === 'object' ? got.text : got);
+  } catch (e) { showToast(errText(e.code), true); }
 }
 
 function setApps(list) {
@@ -1513,6 +1544,17 @@ function viewSheet() {
       h('div', { class: 'pick' }, [['proxy', t('outProxy')], ['direct', t('outDirect')], ['block', t('outBlock')]].map(([v, label]) =>
         h('button', { class: sh.out === v ? 'on' : '', 'data-key': v, onClick: () => { sh.out = v; render(); } }, label))),
       h('button', { class: 'btn primary', onClick: () => addRuleFromSheet(sh) }, t('save')),
+    ];
+  } else if (sh.type === 'ruleImport') {
+    title = t('rulesImport');
+    body = [
+      h('div', { class: 'note' }, h('span', null, t('rulesImportHint'))),
+      h('div', { class: 'field' }, h('label', null, t('rulesImportUrl')),
+        h('input', { class: 'ltr', type: 'url', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', placeholder: 'https://… (JSON)', value: sh.url || '', 'data-key': 'ri-url', onInput: (e) => { sh.url = e.target.value; } })),
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn', style: { flex: '1' }, onClick: async () => importRulesFrom(String((await call('clip.read').catch(() => '')) || '')) }, icon('clipboard', 18, 1.9), t('clipboard')),
+        h('button', { class: 'btn', style: { flex: '1' }, onClick: scanRules }, icon('scan', 18, 1.9), t('scanQr'))),
+      h('button', { class: 'btn primary', onClick: () => importRulesFrom(sh.url) }, icon('download', 18, 1.9), t('rulesImportGo')),
     ];
   } else if (sh.type === 'delInsecure') {
     title = t('delInsecure');
