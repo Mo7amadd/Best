@@ -2,7 +2,7 @@
 
 import { h, mount, icon, toast, ltr } from './dom.js';
 import { t, setLanguage, num, IS_MAC } from './i18n.js';
-import { renderServers, onTestResult } from './pages/servers.js';
+import { renderServers, onTestResult, fitConnStats } from './pages/servers.js';
 import { renderSubs } from './pages/subs.js';
 import { renderRouting } from './pages/routing.js';
 import { renderLogs, appendLog } from './pages/logs.js';
@@ -290,6 +290,7 @@ export function render() {
   const sideMode = sidebarCollapsed() ? 'small' : 'pinned';
   root.classList.toggle('side-small', sideMode === 'small');
   mount(root, sidebar(), page);
+  fitConnStats();
   if (ui.sideMode && ui.sideMode !== sideMode) animateSidebar(ui.sideMode, sideMode);
   ui.sideMode = sideMode;
 

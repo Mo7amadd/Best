@@ -61,15 +61,19 @@ function connectionCard() {
       h('div', { class: 'conn-name' },
         h('span', { class: 'name' }, active ? serverName(active) : t('noServerSelected')),
         active && active.delay > 0 ? h('span', { class: 'ms' }, `${num(active.delay)} ${t('ms')}`) : null),
-      // the speed / exit IP line sits next to the tags when there is room (wraps below otherwise)
+      // the tags, then the speed / exit IP line on a row of its own
       h('div', { class: 'conn-meta' },
       h('div', { class: 'conn-tags' }, tags),
+      // Always one line: what does not fit is left out, least needed first (see fitStatsLine).
       running && st.statsEnabled !== false ? h('div', { class: 'conn-stats', 'aria-live': 'off' },
         h('span', { class: 'rate down', title: t('download') }, icon('down', 14), h('b', { id: 'st-down', class: 'mono' }, ui.stats ? formatRate(ui.stats.downSpeed) : '—')),
         h('span', { class: 'rate up', title: t('upload') }, icon('up', 14), h('b', { id: 'st-up', class: 'mono' }, ui.stats ? formatRate(ui.stats.upSpeed) : '—')),
-        h('span', { id: 'st-session', class: 'dim' }, ui.stats ? t('st_session', { down: formatBytes(ui.stats.down), up: formatBytes(ui.stats.up) }) : ''),
-        exitIpChip(),
-        active && (active.usageDown || active.usageUp) ? h('span', { class: 'dim', title: t('st_serverTotal_help') }, t('st_serverTotal', { n: formatBytes((active.usageDown || 0) + (active.usageUp || 0)) })) : null) : null)),
+        // the widest this text gets is held by an invisible copy, so the line never grows as it counts
+        h('span', { class: 'stats-slot dim', 'data-drop': '2' },
+          h('span', { id: 'st-session' }, ui.stats ? t('st_session', { down: formatBytes(ui.stats.down), up: formatBytes(ui.stats.up) }) : ''),
+          h('span', { class: 'stats-room', 'aria-hidden': 'true' }, t('st_session', { down: '999.9 MB', up: '999.9 MB' }))),
+        h('span', { class: 'stats-exit', 'data-drop': '3' }, exitIpChip()),
+        active && (active.usageDown || active.usageUp) ? h('span', { class: 'dim', 'data-drop': '1', title: t('st_serverTotal_help') }, t('st_serverTotal', { n: formatBytes((active.usageDown || 0) + (active.usageUp || 0)) })) : null) : null)),
     h('div', { class: 'conn-controls' },
       h('div', { class: 'ctl ctl-proxy' },
         h('span', { class: 'section-label', id: 'proxy-label' }, t('systemProxy')),
@@ -88,6 +92,42 @@ function connectionCard() {
 }
 
 /** "Exit IP 🇩🇪 1.2.3.4": the address websites see (checked through the tunnel after connecting). */
+/**
+ * The traffic line of the connection card stays on one line. Its full length (everything shown)
+ * is what the server side asks for next to the controls (so they move below before anything has
+ * to go); where even a whole row is too narrow, items are left out, least needed first (this
+ * server in total, this connection, the exit IP) and their text goes into the line's tooltip.
+ */
+const statsFit = new ResizeObserver((entries) => { for (const e of entries) fitStatsLine(e.target); });
+/** After every redraw (which resets the styles set here) and whenever the line changes size. */
+export function fitConnStats() {
+  const box = document.querySelector('.card.conn .conn-stats');
+  if (!box) return;
+  statsFit.observe(box);
+  fitStatsLine(box);
+}
+function fitStatsLine(box) {
+  if (!box.isConnected) { statsFit.unobserve(box); return; }
+  const drops = [...box.querySelectorAll('[data-drop]')].sort((a, b) => a.dataset.drop - b.dataset.drop);
+  for (const d of drops) d.style.display = '';
+  const info = box.closest('.conn-info');
+  if (info) {
+    // never squeezed beside the controls (they go below instead); alone on its row it takes the row
+    // the length of everything in the line (not the box, which fills its row)
+    const r = [...box.children].map((c) => c.getBoundingClientRect());
+    const full = Math.ceil(Math.max(...r.map((x) => x.right)) - Math.min(...r.map((x) => x.left)));
+    const w = `${Math.max(500, full)}px`;
+    if (info.style.flexBasis !== w) { info.style.flexBasis = w; info.style.minWidth = `min(${w}, 100%)`; }
+  }
+  const gone = [];
+  for (const d of drops) {
+    if (box.scrollWidth <= box.clientWidth + 1) break;
+    d.style.display = 'none';
+    gone.push(d);
+  }
+  box.onmouseenter = () => { box.title = gone.map((d) => (d.querySelector('#st-session') || d).textContent.trim()).join(' · '); };
+}
+
 function exitIpChip() {
   if (S.settings.showExitIp === false) return null;
   const x = S.exitInfo;

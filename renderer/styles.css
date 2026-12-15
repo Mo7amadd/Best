@@ -633,6 +633,15 @@ html[dir="rtl"] .upd-banner { padding: 10px 16px 10px 10px; }
 @media (max-width: 1440px) {
   .conn.conn-nopower { grid-template-columns: minmax(0, 1fr); }
 }
+/* The server side and the controls share a row only while the server side keeps the whole traffic
+   line (its length, measured in every language, is set as the flex basis by servers.js); otherwise
+   the controls go below at full width, as before. */
+.conn.conn-nopower { display: flex; flex-wrap: wrap; }
+.conn.conn-nopower > .conn-info { flex: 1000 1 500px; }
+.conn.conn-nopower > .conn-controls { flex: 1 1 auto; grid-template-columns: minmax(250px, 1fr) minmax(150px, 210px) auto; }
+@media (max-width: 760px) {
+  .conn.conn-nopower > .conn-controls { grid-template-columns: minmax(0, 1fr) auto; }
+}
 /* Hidden address: a soft frosted band (v0.1.4 final). */
 .blurred {
   display: inline-block; vertical-align: middle; height: .95em; width: calc(var(--n, 12) * .58em); max-width: 100%;
@@ -796,6 +805,17 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
    width (room for "999.9 KB/s") so the line does not jump while the numbers change. */
 .conn-stats { column-gap: 12px; }
 .conn-stats .rate b { min-width: 76px; }
+/* The traffic line never wraps: what does not fit is left out (servers.js, fitStatsLine). */
+.conn-stats { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+/* its own row, as wide as the server side: its width follows the window, never what it shows */
+.conn-meta > .conn-stats { flex: 1 1 100%; min-width: 0; }
+.conn-stats > * { flex: 0 0 auto; }
+/* centred like the rest, not on a text baseline (a hidden, blurred address must not move it a pixel) */
+.conn-stats > .stats-exit { display: inline-flex; align-items: center; }
+/* "This connection: …" over an invisible copy at its widest: the line keeps its length as it counts up. */
+.conn-stats .stats-slot { display: inline-grid; }
+.conn-stats .stats-slot > * { grid-area: 1 / 1; }
+.conn-stats .stats-room { visibility: hidden; }
 /* Subscription cards: side by side whenever two fit (never one under the other with room to
    spare), and narrower on wide windows (more, smaller columns instead of two wide cards). */
 .sub-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); }
