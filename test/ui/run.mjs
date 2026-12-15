@@ -192,8 +192,11 @@ try {
       for (const dir of [1, -1]) {
         const seen = [(await setView()).sub];
         for (let k = 0; k < 60; k++) {
-          await wheel(100 * dir); await wait(60);
-          const v = await setView();
+          await wheel(100 * dir);
+          // let the scroll settle before reading: a slow machine (GitHub's Intel Macs) otherwise
+          // reads mid-way, after two wheel steps at once, and a short subsection looks skipped
+          let v = await setView();
+          for (let t = 0; t < 10; t++) { await wait(60); const w = await setView(); if (w.scroll === v.scroll) { v = w; break; } v = w; }
           seen.push(v.sub);
           if (dir > 0 ? v.scroll >= v.max : v.scroll <= 0) break;
         }
@@ -640,7 +643,8 @@ try {
     await ev(`window.__saves = 0; window.__offSaves = best.on('state', () => window.__saves++)`);
     await move(pos.down[0], pos.down[1], 2);
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pos.down[0], y: pos.down[1], button: 'left', clickCount: 1 });
-    await wait(900);
+    // held until the box shows 3 or less (about 0.9 s here; a slow machine needs longer), at most 4 s
+    for (let t = 0; t < 40; t++) { await wait(100); if (t >= 8 && Number(await ev(`document.querySelector(${JSON.stringify(SEL)}).value`)) <= 3) break; }
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pos.down[0], y: pos.down[1], button: 'left', clickCount: 1 });
     await wait(400);
     const v = await ev(`best.getState().then((s) => s.settings.testConcurrency)`);
