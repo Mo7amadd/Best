@@ -1,4 +1,4 @@
-// Texts of the Android UI in the four languages of Best. {name} placeholders are filled by t().
+// Texts of the Android UI: English, Persian, Russian, Chinese and Arabic. {name} placeholders are filled by t().
 
 const en = {
   configs: 'Configs', subs: 'Subs', subscriptions: 'Subscriptions', routing: 'Routing', updates: 'Updates', settings: 'Settings',
@@ -436,13 +436,122 @@ const zh = {
   e_TOO_LARGE: '太大了。', e_FAILED: '出了点问题。', e_HTTP: '服务器返回错误 {code}。',
 };
 
-const ALL = { en, fa, ru, zh };
-export const LANGS = [['en', 'English'], ['fa', 'فارسی'], ['ru', 'Русский'], ['zh', '中文']];
+const ar = {
+  configs: 'التكوينات', subs: 'الاشتراكات', subscriptions: 'الاشتراكات', routing: 'التوجيه', updates: 'التحديثات', settings: 'الإعدادات',
+  all: 'الكل', manual: 'يدوي',
+  connected: 'متصل', connecting: 'جارٍ الاتصال…', disconnecting: 'جارٍ قطع الاتصال…', notConnected: 'غير متصل',
+  tapToConnect: 'اضغط للاتصال', connect: 'اتصال', disconnect: 'قطع الاتصال',
+  noConfigs: 'لا توجد تكوينات بعد', noConfigsHint: 'أضف تكوينًا من الحافظة أو رمز QR أو رابط اشتراك.',
+  add: 'إضافة', addTitle: 'إضافة', clipboard: 'الحافظة', clipboardHint: 'روابط أو JSON', scanQr: 'مسح QR', scanQrHint: 'بالكاميرا',
+  qrPhoto: 'QR في صورة', qrPhotoHint: 'من المعرض', openFile: 'فتح ملف', openFileHint: '⁦.txt  .json  .yaml⁩',
+  subLink: 'رابط اشتراك', subLinkHint: 'يحدّث تكويناته تلقائيًا', create: 'إنشاء', newConfig: 'تكوين جديد', newConfigHint: 'املأ الحقول بنفسك',
+  soon: 'قريبًا', close: 'إغلاق', cancel: 'إلغاء', save: 'حفظ', delete: 'حذف', update: 'تحديث', test: 'اختبار',
+  addedN: 'تمت إضافة التكوينات: {n}', added1: 'تمت إضافة تكوين واحد', nothingFound: 'لم يُعثر على رابط تكوين', clipboardEmpty: 'الحافظة فارغة',
+  subUrl: 'رابط الاشتراك', subName: 'الاسم (اختياري)', subAdd: 'إضافة اشتراك', subAdding: 'جارٍ التنزيل…', subUrlHint: 'رابط اشتراك (⁦https://⁩)، أو روابط تكوينات (⁦vless://⁩، ⁦vmess://⁩…)', addConfig1: 'إضافة تكوين واحد', addConfigsN: 'إضافة التكوينات ({n})', configLinks: 'روابط التكوينات', sub_preResolve: 'تحليل أسماء الخوادم مسبقًا', sub_preResolve_off: 'إيقاف', sub_preResolve_system: 'DNS هذا الهاتف', preResolvedN: 'تم تحليل أسماء {n} من أصل {total} خادم مسبقًا', sub_preResolve_help: 'مع كل تحديث تُحوَّل أسماء الخوادم إلى IP عبر هذا الـ DNS (للوحات التي تعطي عناوين الدخول عبر DNS خاص بها، أو عندما يغيّر DNS الشبكة الإجابات). يبقى الاسم لـ TLS وHost. إن لم تصل إجابة يبقى الاسم كما هو.', e_NO_VALID_SERVERS: 'تعذّرت قراءة أي رابط من روابط هذا الاشتراك (ربما بروتوكول لا يعرفه Best)؛ وبقيت الخوادم السابقة كما هي.', e_AMNEZIA_UNSUPPORTED: 'AmneziaWG غير مدعوم بعد: لا يستطيع Xray ولا sing-box تشغيله.', f_hopInterval: 'فاصل تنقّل المنفذ (بالثواني)', f_hopInterval_help: 'كم مرة يتغيّر المنفذ: رقم واحد أو نطاق مثل 5-15 (5 على الأقل). فارغ = افتراضي النواة (30).', f_remoteDns: 'DNS داخل النفق', f_remoteDns_help: 'عناوين IP لخوادم DNS التي تُسأل عن أسماء المواقع داخل النفق. فارغ = Cloudflare ‏(1.1.1.1).', f_warp: 'Cloudflare WARP', f_warp_help: 'يتصل بـ Cloudflare WARP عبر MASQUE بدلًا من خادمك. تأتي المفاتيح والعناوين من تسجيل WARP مُعدّ لـ MASQUE (مثلًا لوحة 3x-ui: Xray ← Outbounds ← WARP).', f_warpPrivateKey: 'المفتاح الخاص لـ WARP', f_warpPublicKey: 'المفتاح العام لخادم WARP', f_warpAddress: 'عناوين نفق WARP', masque_help: 'يعمل MASQUE على Xray فقط. للوحة 3x-ui: اسم المستخدم = البريد الإلكتروني للعميل، وكلمة المرور = كلمة مرور ذلك العميل؛ أو أضف اشتراك JSON الخاص باللوحة. ALPN فارغ أو h3 يعني HTTP/3 ‏(UDP)، وh2 وحده يعني HTTP/2 ‏(TCP).', MASQUE_NO_LINK: 'لا توجد لـ MASQUE صيغة رابط مشاركة بعد.',
+  sub_afterUpdate: 'بعد كل تحديث', sub_afterUpdate_default: 'كما في الإعدادات («الاختبار بعد التحديث»)', sub_afterUpdate_off: 'لا شيء', sub_afterUpdate_help: 'تُختبر تكوينات هذا الاشتراك بعد كل تحديث (يدوي أو تلقائي) وتبقى النتائج في القائمة. يُتخطّى إن كان اختبار آخر قيد التشغيل.',
+  subUpdated: 'حُدّث {when}', justNow: 'الآن', minAgo: 'منذ {n} دقيقة', hAgo: 'منذ {n} ساعة', dAgo: 'منذ {n} يوم', never: 'أبدًا',
+  usedOf: '{used} من {total}', noExpiry: 'بلا انتهاء', subDetails: 'تفاصيل الاشتراك', unlimited: 'غير محدود', download: 'التنزيل', upload: 'الرفع', expires: 'ينتهي', subUpdatedLabel: 'آخر تحديث', configsLabel: 'التكوينات', subSupport: 'الدعم', subWebPage: 'صفحة الويب', daysLeft: 'المتبقي: {n} يوم', expired: 'منتهٍ', configsN: '{n} تكوين', subEmpty: 'لا توجد اشتراكات بعد',
+  subHttpWarn: 'هذا الرابط غير مشفّر (http). يمكن لأي شخص على الشبكة قراءته وتغييره.',
+  removeSubQ: 'إزالة «{name}» وتكويناته؟',
+  selectFirst: 'اختر تكوينًا أولًا', testAll: 'اختبار التأخير', testing: 'جارٍ الاختبار…', fail: 'فشل',
+  language: 'اللغة', theme: 'السمة', dark: 'داكن', light: 'فاتح', appearance: 'المظهر', about: 'حول', licenses: 'التراخيص', licensesHint: 'Best والمكوّنات التي بُني منها',
+  glass: 'تأثيرات زجاجية', glassHint: 'إيقاف: لوحات بسيطة، أخف على الهواتف القديمة',
+  listLook: 'قائمة التكوينات', listLookHint: 'عمودان: تتسع الشاشة لتكوينات أكثر', listRows: 'قائمة', listGrid: 'عمودان',
+  connection: 'الاتصال', ipv6: 'IPv6 عبر VPN', ipv6Hint: 'إيقاف: يُرفض IPv6 داخل النفق (بلا تسريب). تشغيل: فقط حين يملك الخادم IPv6؛ والخادم الذي لا يملكه يُرفض فيه IPv6 تلقائيًا', ipv6Off: '«{d}» لا يملك IPv6: في هذا الاتصال يُرفض IPv6، فتستخدم التطبيقات IPv4 فورًا.', ipv6Unknown: 'لم يصل رد من فحص IPv6 عبر الخادم (وفشل IPv4 أيضًا)؛ تُرك VPN كما هو.',
+  routingSoon: 'قواعد التوجيه واختيار التطبيقات تأتي في الإصدار القادم.', updatesSoon: 'التحقق من الإصدارات الجديدة يأتي في الإصدار القادم.',
+  copyLink: 'نسخ الرابط', copied: 'تم النسخ', share: 'مشاركة', edit: 'تعديل',
+  testTitle: 'اختبار التكوينات', testReal: 'التأخير الفعلي', testRealHint: 'عبر كل تكوين، كالاستخدام الحقيقي', testTcp: 'بينغ TCP', testTcpHint: 'سريع: هل منفذ الخادم مفتوح؟',
+  testSpeed: 'اختبار السرعة', testUdp: 'اختبار UDP', useFastest: 'استخدام الأسرع', clearResults: 'مسح النتائج', sortFastest: 'الأسرع أولًا',
+  pullUpdate: 'أفلِت لتحديث هذا الاشتراك', pulling: 'اسحب لتحديث هذا الاشتراك', updating: 'جارٍ التحديث…', subsUpdated: 'تم تحديث الاشتراكات', noSubHere: 'لا يوجد اشتراك في هذه القائمة',
+  autoUpdate: 'تحديث الاشتراكات', off: 'إيقاف', everyH: 'كل {n} ساعة', hoursShort: '{n} س', subscriptionsShort: 'الاشتراكات',
+  mode: 'الوضع', modeGlobal: 'الكل عبر البروكسي', modeGlobalHint: 'كل حركة المرور تمر عبر الخادم', modeLocal: 'تجاوز بلدي', modeLocalHint: 'مواقع {country} تُفتح مباشرة',
+  modeDirect: 'الكل مباشر', modeDirectHint: 'بلا بروكسي؛ تُطبَّق قواعدك فقط', myCountry: 'بلدي', autoCountry: 'تلقائي ({country})', blockAds: 'حظر الإعلانات',
+  appsTitle: 'التطبيقات', appsAll: 'كل التطبيقات تستخدم VPN', appsInclude: 'التطبيقات المختارة فقط تستخدم VPN', appsExclude: 'التطبيقات المختارة تتجاوز VPN', chooseApps: 'اختيار التطبيقات…', appsChosen: 'التطبيقات المختارة: {n}', searchApps: 'بحث في التطبيقات', done: 'تم',
+  myRules: 'قواعدي', addRule: 'إضافة قاعدة', ruleTarget: 'نطاقات أو عناوين IP', ruleTargetHint: 'واحد في كل سطر: example.com، geosite:category-ads-all، 1.2.3.0/24', outProxy: 'بروكسي', outDirect: 'مباشر', outBlock: 'حظر', noRules: 'لا توجد قواعد بعد', ruleBad: 'لا شيء صالح للإضافة',
+  rulesImport: 'استيراد القواعد', rulesImportHint: 'قائمة قواعد JSON ‏(outboundTag مع domain / ip، مثل تصدير Best نفسه)، كرابط أو نص في الحافظة أو رمز QR. تُضاف إلى «قواعدي».', rulesImportUrl: 'رابط القواعد', rulesImportGo: 'استيراد من الرابط', rulesImportedN: 'القواعد المضافة: {n}', rulesBad: 'لم يُعثر على قواعد صالحة',
+  alreadyAdded: 'هذه التكوينات موجودة في القائمة مسبقًا',
+  scanHint: 'وجّه الكاميرا نحو رمز QR', torch: 'الإضاءة', search: 'بحث', searchConfigs: 'بحث في التكوينات', noResults: 'لم يُعثر على شيء',
+  showQr: 'رمز QR', qrWarn: 'يحمل رمز QR هذا التكوين كاملًا، بما فيه كلمة المرور. لا تُظهره إلا لمن تثق بهم.',
+  testSpeedHint: 'يُنزّل عبر كل تكوين، واحدًا تلو الآخر', testUdpHint: 'المكالمات والألعاب وQUIC تحتاج إلى UDP', stopTests: 'إيقاف الاختبار', testsRunning: 'جارٍ الاختبار {done} من {n}…',
+  ed_new: 'تكوين جديد', ed_edit: 'تعديل التكوين', ed_basic: 'أساسي', ed_auth: 'الدخول', ed_transport: 'النقل', ed_security: 'الأمان', ed_protocol: 'البروتوكول',
+  ed_link: 'رابط المشاركة', ed_linkHint: 'الصق رابط مشاركة لملء كل الحقول منه.', ed_readLink: 'ملء من الرابط', ed_saved: 'تم الحفظ',
+  ed_subNote: 'هذا التكوين من اشتراك: التحديث التالي للاشتراك سيستبدل تغييراتك.', ed_customHint: 'تكوين Xray كامل (JSON). تُستبدل مداخله (inbounds) بـ VPN.',
+  ed_groupNote: 'المجموعات غير مدعومة على أندرويد بعد.', ed_unencrypted: 'بدون TLS أو REALITY هذا الاتصال غير مشفّر.',
+  f_remark: 'الاسم', f_address: 'العنوان', f_port: 'المنفذ', f_uuid: 'UUID', f_password: 'كلمة المرور', f_username: 'اسم المستخدم', f_cipher: 'طريقة التشفير', f_flow: 'Flow', f_encryption: 'التشفير',
+  f_alterId: 'alterId', f_network: 'الشبكة', f_host: 'Host', f_path: 'المسار (Path)', f_serviceName: 'اسم الخدمة', f_mode: 'الوضع', f_headerType: 'نوع الترويسة', f_tls: 'الأمان',
+  f_sni: 'SNI', f_alpn: 'ALPN', f_fingerprint: 'البصمة (Fingerprint)', f_publicKey: 'المفتاح العام', f_shortId: 'Short ID', f_spiderX: 'SpiderX', f_allowInsecure: 'السماح بشهادة غير آمنة',
+  f_allowInsecureWarn: 'يمكن لأي طرف في المنتصف قراءة هذا الاتصال وتغييره.', f_obfs: 'التمويه', f_obfsPassword: 'كلمة مرور التمويه', f_hopPorts: 'تنقّل المنافذ',
+  f_privateKey: 'المفتاح الخاص', f_peerPublicKey: 'المفتاح العام للطرف الآخر', f_presharedKey: 'المفتاح المشترك مسبقًا', f_localAddress: 'العناوين المحلية', f_reserved: 'Reserved', f_mtu: 'MTU',
+  f_congestion: 'التحكم في الازدحام', f_upMbps: 'الرفع (Mbps)', f_downMbps: 'التنزيل (Mbps)', f_config: 'التكوين (JSON)', f_none: 'لا شيء', f_auto: 'تلقائي',
+  ed_e_address: 'أدخل عنوانًا صالحًا.', ed_e_port: 'يجب أن يكون المنفذ بين 1 و65535.', ed_e_uuid: 'أدخل UUID.', ed_e_password: 'أدخل كلمة المرور.',
+  ed_e_reality: 'يحتاج REALITY إلى المفتاح العام.', ed_e_wg: 'يحتاج WireGuard إلى المفتاحين كليهما.', ed_e_json: 'صيغة JSON غير صالحة.', ed_e_cipher: 'اختر طريقة تشفير.', ed_e_bad: 'هذا التكوين غير صالح.',
+  upd_current: 'الإصدار المثبّت', upd_channel: 'الإصدارات', upd_stable: 'مستقر', upd_beta: 'الإصدارات التجريبية أيضًا', upd_betaHint: 'ميزات جديدة أبكر؛ قد تحتوي على أخطاء',
+  upd_auto: 'التحقق تلقائيًا', upd_wifi: 'التنزيل عبر Wi‑Fi فقط', upd_wifiHint: 'على بيانات الجوال يسأل Best أولًا', upd_check: 'التحقق من التحديثات', upd_checking: 'جارٍ التحقق…',
+  upd_latest: 'Best محدَّث', upd_available: 'الإصدار {v} متاح', upd_testVersion: 'إصدار تجريبي', upd_download: 'تنزيل', upd_downloading: 'جارٍ التنزيل… {p}',
+  upd_ready: 'تم التنزيل والتحقق', upd_install: 'تثبيت', upd_notes: 'ما الجديد', upd_metered: 'أنت على بيانات الجوال. هل تريد التنزيل على أي حال؟', upd_anyway: 'التنزيل على أي حال',
+  upd_lastCheck: 'آخر تحقق {when}', upd_xrayNote: 'يُحدَّث Xray مع Best.', upd_verified: 'تم التحقق: SHA-256 وتوقيع المطوّر.',
+  geo_title: 'بيانات التوجيه', geo_hint: 'قوائم المواقع والعناوين حسب البلد (geoip / geosite)، يستخدمها «تجاوز بلدي» وحظر الإعلانات.',
+  geo_packed: 'نسخة مدمجة', geo_downloaded: 'حُدّثت {when}', geo_update: 'تحديث بيانات التوجيه', geo_updated: 'تم تحديث بيانات التوجيه',
+  e_NO_QR: 'لم يُعثر على رمز QR في هذه الصورة.', e_CAMERA_DENIED: 'يحتاج Best إلى الكاميرا لقراءة رموز QR.', e_NO_CAMERA: 'لم يُعثر على كاميرا.',
+  e_CHECKSUM_MISMATCH: 'لم يطابق الملف المجموع الاختباري المنشور، لذا تم التخلص منه.', e_UPDATE_BAD_APK: 'الملف الذي تم تنزيله ليس تحديثًا لـ Best.',
+  e_UPDATE_NOT_NEWER: 'هذا الإصدار ليس أحدث من الإصدار المثبّت.', e_UPDATE_BAD_SIGNATURE: 'هذا الملف غير موقّع من مطوّر Best، لذا لم يُثبَّت.',
+  e_UPDATE_INSTALL_FAILED: 'تعذّر على أندرويد تثبيت التحديث.', e_UPDATE_CANCELLED: 'تم إلغاء التثبيت.', e_UPDATE_NO_SPACE: 'لا توجد مساحة فارغة كافية.',
+  e_INSTALL_PERMISSION: 'اسمح لـ Best بتثبيت التحديثات في الصفحة التي فُتحت، ثم اضغط «تثبيت» مرة أخرى.', e_UPDATE_NO_FILE: 'لا يحتوي هذا الإصدار على ملف لهذا الهاتف.',
+  e_UPDATE_MISSING: 'نزّل التحديث مرة أخرى.', e_CANCELLED: 'تم الإلغاء.', e_BAD_REDIRECT: 'أُرسل التنزيل إلى مكان غير متوقع؛ تم الرفض.', e_TOO_MANY_REDIRECTS: 'عمليات إعادة توجيه كثيرة جدًا.',
+  e_PROXY_FAILED: 'تعذّر مرور الاختبار عبر هذا التكوين.', e_GEO_COPY_FAILED: 'تعذّر تجهيز بيانات التوجيه.',
+  adv: 'الإعدادات المتقدمة', advHint: 'DNS، Fragment، Mux، الاختبارات، السجلات', backupTitle: 'النسخ الاحتياطي', backupExport: 'حفظ نسخة احتياطية', backupExportHint: 'ملف مشفّر واحد يضم كل التكوينات والإعدادات',
+  backupImport: 'استعادة نسخة احتياطية', backupImportHint: 'من Best على أندرويد أو ويندوز', webdav: 'WebDAV', webdavHint: 'نسخ احتياطية على خادمك الخاص', logs: 'السجلات', logsHint: 'كل ما فعله Best وXray، والاتصالات',
+  pwNew: 'كلمة المرور (8 أحرف على الأقل)', pwAgain: 'تأكيد كلمة المرور', pwMismatch: 'كلمتا المرور مختلفتان.', pwShort: 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.', pwEnter: 'كلمة مرور هذه النسخة الاحتياطية',
+  pwKeep: 'بدون كلمة المرور هذه لا يستطيع أحد فتح النسخة الاحتياطية. احتفظ بها في مكان آمن.', backupSaved: 'تم حفظ النسخة الاحتياطية', backupRestored: 'تمت استعادة النسخة الاحتياطية', restoreQ: 'استبدال كل التكوينات والاشتراكات والإعدادات بهذه النسخة الاحتياطية؟',
+  restore: 'استعادة', working: 'جارٍ العمل…', backupUpload: 'رفع نسخة احتياطية الآن', backupList: 'النسخ الاحتياطية على الخادم', davEmpty: 'لا توجد نسخ احتياطية على الخادم بعد', davUploaded: 'تم الرفع', davLoad: 'عرض النسخ الاحتياطية',
+  dav_url: 'عنوان الخادم', dav_user: 'اسم المستخدم', dav_pass: 'كلمة المرور', dav_dir: 'المجلد', davNote: 'تُرفع النسخ الاحتياطية المشفّرة فقط؛ وكلمة مرورها لا تغادر هذا الهاتف أبدًا. يلزم https، إلا لخادم في شبكتك المنزلية.',
+  adv_dns: 'DNS', remoteDns: 'DNS عبر البروكسي', directDns: 'DNS للمواقع المباشرة', dnsHosts: 'Hosts', dnsHostsHint: 'في كل سطر: النطاق وIP', dnsIpv4Only: 'عناوين IPv4 فقط',
+  adv_traffic: 'حركة المرور', sniffing: 'Sniffing', sniffingHint: 'يقرأ أسماء المواقع من حركة المرور، للتوجيه', mux: 'Mux', muxHint: 'عدة اتصالات في اتصال واحد (يجب أن يدعمه الخادم)', muxConcurrency: 'عدد اتصالات Mux',
+  hy2HopAll: 'فاصل تنقّل منفذ Hysteria2 (بالثواني)', hy2HopAllHint: 'لتكوينات Hysteria2 التي لها نطاق منافذ بلا فاصل خاص بها: رقم واحد أو نطاق مثل 5-15 (5 على الأقل). فارغ = افتراضي النواة (30).',
+  fragment: 'Fragment', fragmentHint: 'يقسّم بداية اتصالات TLS، لتجاوز الحجب', fragPackets: 'الحزم', fragLength: 'الطول', fragInterval: 'الفاصل (مللي ثانية)', defaultFp: 'البصمة الافتراضية', defaultFpHint: 'للروابط التي لا تحتوي على بصمة',
+  adv_subs: 'الاشتراكات', subViaProxy: 'التحديث عبر الاتصال', subViaProxyHint: 'أثناء الاتصال؛ ترى اللوحة الخادم لا عنوانك', subUa: 'User-Agent', subUaHint: 'فارغ: Best/الإصدار',
+  subHwid: 'إرسال معرّف الجهاز (HWID)', subHwidHint: 'للوحات التي تحدّ عدد الأجهزة (مثل Remnawave). المعرّف مُختلَق ومختلف لكل لوحة، وليس معرّف العتاد الحقيقي.',
+  subHwidName: 'اسم هذا الجهاز في اللوحة', subHwidNameHint: 'يظهر في قائمة أجهزة اللوحة؛ الفارغ يعني «Android phone». أحرف لاتينية فقط.',
+  e_HWID_LIMIT: 'بلغ هذا الاشتراك حدّ الأجهزة؛ احذف جهازًا من اللوحة أو اطلب ذلك من مزوّدك.', e_HWID_REQUIRED: 'يحتاج هذا الاشتراك إلى معرّف جهاز؛ فعّل «إرسال معرّف الجهاز (HWID)» في الإعدادات › المتقدمة.',
+  adv_tests: 'الاختبارات', testInsecure: 'اختبار التكوينات غير المشفّرة أيضًا', testInsecureHint: 'VLESS أو Trojan دون TLS أو REALITY إلى عنوان على الإنترنت: اختبار التأخير أو السرعة أو UDP يرسل كلمة المرور أو المعرّف عبر الإنترنت دون تشفير. عند الإيقاف تُستبعد هذه التكوينات من تلك الاختبارات (يبقى بينغ TCP). التكوين المستخدم يُختبر دائمًا.', testUrl: 'عنوان اختبار التأخير', speedUrl: 'عنوان اختبار السرعة', udpTarget: 'خادم اختبار UDP', testTimeout: 'المهلة (مللي ثانية)', adv_logs: 'السجلات', logLevel: 'مستوى السجل',
+  logConn: 'تسجيل الاتصالات', logConnHint: 'يسرد المواقع التي زرتها؛ يبقى على هذا الهاتف', advApply: 'تُطبَّق التغييرات على الاتصال فورًا.', invalidValue: 'هذه القيمة غير صالحة.',
+  logs_conn: 'الاتصالات', logs_err: 'الأخطاء', logs_all: 'كل السجلات', lf_all: 'الكل', lf_warn: 'التحذيرات', lf_err: 'الأخطاء', logs_search: 'بحث في السجلات', logs_empty: 'لا شيء بعد', logs_connOff: 'فعّل «تسجيل الاتصالات» في الإعدادات المتقدمة لرؤيتها هنا.', logs_clear: 'مسح', logs_copy: 'نسخ الكل',
+  subShow: 'عرض', subEdit: 'تعديل الاشتراك', subEnabled: 'تحديث هذا الاشتراك', subMore: 'روابط إضافية', subMoreHint: 'رابط في كل سطر؛ تنضم تكويناتها إلى هذه القائمة', subFilter: 'إبقاء الأسماء المطابقة لـ', subExclude: 'استبعاد الأسماء المطابقة لـ',
+  subFilterHint: 'نمط مثل US|DE|🇩🇪', subUaOwn: 'User-Agent لهذا الاشتراك', subVia: 'الاتصال عبر', subViaHint: 'يتم الوصول إلى كل تكوينات هذا الاشتراك عبر هذا التكوين', viaNone: 'مباشرة',
+  ed_group: 'مجموعة', f_strategy: 'الاختيار', strat_leastPing: 'الأسرع', strat_random: 'عشوائي', strat_roundRobin: 'بالتناوب', strat_leastLoad: 'الأقل حملًا', f_members: 'تكوينات المجموعة', f_memberSub: 'كل تكوينات اشتراك',
+  membersN: 'المختار: {n}', chooseMembers: 'اختيار التكوينات…', ed_via: 'الاتصال عبر (سلسلة)', ed_viaHint: 'يتم الوصول إلى هذا التكوين عبر تكوين آخر',
+  e_GROUP_EMPTY: 'المجموعة لا تحتوي على أي تكوين.', e_GROUP_MIXED_CORES: 'لا يمكن وضع هذه التكوينات في مجموعة واحدة.', e_GROUP_BAD_MEMBER: 'لا يمكن للمجموعة أن تضم مجموعات أو تكوينات JSON.',
+  e_CHAIN_FRONT_MISSING: 'حُذف التكوين الذي يتم الاتصال عبره.', e_CHAIN_BAD_FRONT: 'لا يمكن لمجموعة أو تكوين JSON أن يكون الخطوة الأولى في السلسلة.',
+  e_INVALID_BACKUP: 'هذه ليست نسخة احتياطية من Best.', e_BACKUP_BAD_PASSWORD: 'كلمة مرور خاطئة (أو تم تغيير الملف).', e_WEBDAV_URL: 'لا يمكن استخدام عنوان WebDAV هذا (يلزم https).',
+  e_WEBDAV_AUTH: 'رفض الخادم اسم المستخدم أو كلمة المرور.', e_FILTER_EMPTY: 'لم يُبقِ فلتر الأسماء أي تكوين.', e_EMPTY: 'لم يرسل الاشتراك أي تكوين.', e_BAD_RESPONSE: 'أرسل الخادم ردًا غير مقروء.',
+  modeTitle: 'نوع الاتصال', modeVpn: 'VPN', modeVpnHint: 'كل التطبيقات (أو التي تختارها)', modeProxy: 'بروكسي فقط', modeProxyHint: 'بلا VPN: التطبيقات التي فيها إعدادات بروكسي تستخدم SOCKS ⁦127.0.0.1:{socks}⁩ / HTTP ⁦:{http}⁩',
+  bootConnect: 'الاتصال بعد تشغيل الهاتف', bootConnectHint: 'آخر تكوين مستخدم', lanShare: 'المشاركة مع الشبكة المحلية', lanShareHint: 'يمكن للأجهزة الأخرى على شبكة Wi‑Fi هذه استخدام هذا الاتصال (بكلمة مرور)',
+  lanInfo: 'العنوان {ip} · SOCKS {socks} · HTTP {http}', lanUser: 'اسم المستخدم', lanPass: 'كلمة المرور', lanNoWifi: 'لست على شبكة محلية الآن', allowTasker: 'السماح لـ Tasker', allowTaskerHint: 'يمكن للتطبيقات الأخرى تشغيل اتصال Best أو قطعه',
+  showExitIp: 'إظهار عنوان الخروج', showExitIpHint: 'بعد الاتصال: أي عنوان وبلد تراه المواقع', exitAt: 'الخروج {ip} · {cc}',
+  vpnMtu: 'MTU لـ VPN', fakeDns: 'FakeDNS', fakeDnsHint: 'اتصال أول أسرع؛ يحلّ الخادم الأسماء', preferIpv6: 'تفضيل IPv6', preferIpv6Hint: 'فقط عند تفعيل IPv6', testConc: 'اختبارات متزامنة',
+  autoTest: 'الاختبار بعد التحديث', autoTestHint: 'التأخير الفعلي لتكوينات الاشتراك', autoDelete: 'حذف التكوينات الفاشلة بعد الاختبار', autoDeleteHint: 'تعود تكوينات الاشتراك مع تحديثه التالي',
+  delFailed: 'حذف التكوينات الفاشلة', delDup: 'حذف التكوينات المكررة', copyAll: 'نسخ كل الروابط', copiedN: 'الروابط المنسوخة: {n}', deletedN: 'التكوينات المحذوفة: {n}', nothingToDelete: 'لا شيء للحذف',
+  delInsecure: 'حذف التكوينات غير المشفّرة', delInsecureQ: 'هناك {n} من تكوينات VLESS أو Trojan بلا TLS أو REALITY تتصل بعنوان على الإنترنت، وحركة مرورها غير مشفّرة. هل تريد حذفها؟ يبقى التكوين قيد الاستخدام؛ وتعود تكوينات الاشتراك مع تحديثه التالي.',
+  appsAll2: 'تحديد الكل', appsNone: 'إلغاء التحديد', appsInvert: 'عكس التحديد', appsIran: 'تحديد التطبيقات الإيرانية', appsExport: 'نسخ القائمة', appsImport: 'لصق القائمة', appsImported: 'التطبيقات المحددة: {n}',
+  linkSub: 'إضافة هذا الاشتراك؟', linkConfig: 'إضافة هذه التكوينات؟', addAll: 'إضافة',
+  geo_ext: 'قوائم الدول', geo_ir: 'قواعد إيران (Chocolate4U)', geo_ru: 'قواعد روسيا (runetfreedom)', geo_extHint: 'قوائم أغنى لـ «تجاوز بلدي»، مع حظر مواقع البرمجيات الخبيثة (إيران)', geo_install: 'تثبيت', geo_installed: 'مثبّت {when}',
+  f_fallback: 'إذا فشل الكل، استخدم', fallbackNone: 'لا شيء',
+  e_VPN_DENIED: 'لم يسمح أندرويد بـ VPN.', e_VPN_NOT_ALLOWED: 'لم يسمح أندرويد بـ VPN.',
+  e_NEEDS_SINGBOX: 'يحتاج هذا التكوين إلى sing-box، وهو غير موجود في هذه النسخة من Best.', e_SINGBOX_START: 'تعذّر تشغيل sing-box.', e_SINGBOX_STOPPED: 'توقف sing-box، لذا أُغلق الاتصال.',
+  e_UNSUPPORTED_ON_ANDROID: 'هذا النوع من التكوينات غير مدعوم على أندرويد بعد.',
+  e_CORE_CONFIG: 'رفض Xray التكوين.', e_CORE_START: 'تعذّر تشغيل Xray.', e_CORE_INIT: 'تعذّر تشغيل Xray.', e_CORE_FAILED: 'فشل الاتصال.',
+  e_TIMEOUT: 'لا رد (انتهت المهلة).', e_DNS_FAILED: 'تعذّر العثور على العنوان.', e_TLS_FAILED: 'فشل الاتصال الآمن.', e_NETWORK: 'خطأ في الشبكة.',
+  e_BAD_URL: 'هذا ليس رابطًا صالحًا.', e_HTTPS_DOWNGRADE: 'حاول الخادم التحويل من https إلى http؛ تم الرفض.', e_LOCAL_ADDRESS: 'الروابط إلى هذا الهاتف أو الشبكة المحلية غير مسموح بها.',
+  e_TOO_LARGE: 'كبير جدًا.', e_FAILED: 'حدث خطأ ما.', e_HTTP: 'ردّ الخادم بالخطأ {code}.',
+};
+
+const ALL = { en, fa, ru, zh, ar };
+export const LANGS = [['en', 'English'], ['fa', 'فارسی'], ['ru', 'Русский'], ['zh', '中文'], ['ar', 'العربية']];
 
 let current = 'en';
 export function setLang(lang) { current = ALL[lang] ? lang : 'en'; }
 export function lang() { return current; }
-export function isRtl() { return current === 'fa'; }
+export function isRtl() { return current === 'fa' || current === 'ar'; }
 
 export function t(key, vars) {
   let s = (ALL[current] && ALL[current][key]) || en[key] || key;
@@ -458,8 +567,8 @@ export function errText(code) {
   return (ALL[current] && ALL[current][k]) || en[k] || t('e_FAILED');
 }
 
-/** Numbers in the UI's script (Persian digits for Persian). */
+/** Numbers in the UI's script (Persian digits for Persian, Arabic-Indic for Arabic). */
 export function num(n, digits = 0) {
-  const loc = current === 'fa' ? 'fa-IR' : current === 'ru' ? 'ru-RU' : current === 'zh' ? 'zh-CN' : 'en-US';
+  const loc = { fa: 'fa-IR', ru: 'ru-RU', zh: 'zh-CN', ar: 'ar-u-nu-arab' }[current] || 'en-US';
   return Number(n).toLocaleString(loc, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 }
