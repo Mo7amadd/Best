@@ -1572,11 +1572,13 @@ function viewSheet() {
     title = t('licenses');
     body = [glass('div', 'group', null, h('div', { class: 'item log-line ltr', dir: 'ltr', style: { wordBreak: 'normal', overflowWrap: 'anywhere' } }, NOTICES))];
   } else if (sh.type === 'language') {
+    // Each language in its own script, with its English name under it.
+    const LANG_EN = { fa: 'Persian', ru: 'Russian', zh: 'Chinese', ar: 'Arabic' };
     title = t('language');
     body = [h('div', { class: 'group', style: { padding: '6px' } },
       LANGS.map(([code, label]) => h('button', { class: `opt ${S.settings.language === code ? 'on' : ''}`, 'data-key': code, lang: code,
         onClick: () => { S.settings = Core.settings.sanitizeSettings({ ...S.settings, language: code }); save('settings'); closeSheet(); applyLook(); render(); } },
-      h('span', { class: 'item-main' }, label), h('span', { class: 'radio' }))))];
+      h('span', { class: 'item-main' }, label, code !== 'en' ? h('small', { lang: 'en' }, LANG_EN[code]) : null), h('span', { class: 'radio' }))))];
   } else if (sh.type === 'country') {
     title = t('myCountry');
     const auto = phoneRegion();
