@@ -786,10 +786,20 @@ async function runTests(ids, kind) {
   if (testRun) testRun.cancelled = true;
   const run = { cancelled: false };
   testRun = run;
-  const list = servers.filter((s) => ids.includes(s.id) && s.protocol !== 'group'); // a group is tested through its members
+  let list = servers.filter((s) => ids.includes(s.id) && s.protocol !== 'group'); // a group is tested through its members
   const field = kind === 'speed' ? 'speed' : kind === 'udp' ? 'udp' : 'delay';
   const socks = kind === 'udp'; // UDP needs SOCKS inbounds (UDP ASSOCIATE)
   for (const s of list) delete s[field];
+  // A delay / speed / UDP test of an unencrypted server at an internet address sends its password
+  // or id across the internet in the clear: left out unless the user allows it (a TCP ping sends
+  // nothing). The server in use is tested anyway: it carries that traffic already.
+  if (kind !== 'tcping' && !settings.testInsecure) {
+    const skip = list.filter((s) => isInsecure(s) && s.id !== activeId);
+    if (skip.length) {
+      list = list.filter((s) => !skip.includes(s));
+      cores.log('app', `test: ${skip.length} unencrypted server(s) at internet addresses left out — their password would cross the internet in the clear (Settings › Tests)`);
+    }
+  }
   send('test', { kind, running: true, ids: list.map((s) => s.id) });
   // The log: what is tested and how, each server's result (with the reason of a failure) and a summary.
   const KIND_NAME = { tcping: 'TCP ping', real: 'real delay', speed: 'speed', udp: 'UDP' };

@@ -77,6 +77,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   speedTestUrl: 'https://speed.cloudflare.com/__down?bytes=25000000',
   testTimeout: 6000,
   testConcurrency: 8,
+  testInsecure: false, // delay / speed / UDP tests of unencrypted servers at internet addresses
   proxyMode: 'off',
   lastOnMode: 'on',
   tun: false,
@@ -136,7 +137,7 @@ function sanitizeSettings(input) {
   for (const [k, list] of Object.entries(ENUMS)) {
     if (list.includes(src[k])) out[k] = src[k];
   }
-  for (const k of ['allowLan', 'sniffing', 'mux', 'fragment', 'tunStrictRoute', 'tunIpv6', 'autoStart', 'startMinimized', 'autoConnect', 'closeToTray', 'globalHotkey', 'autoCheckUpdates', 'betaUpdates', 'subViaProxy', 'subHwid', 'tun', 'statsEnabled', 'showExitIp', 'useSystemHosts', 'dnsIpv4Only', 'tunFakeIp', 'logToFile', 'sbMux', 'sbMuxPadding', 'sidebarCollapsed']) {
+  for (const k of ['allowLan', 'sniffing', 'mux', 'fragment', 'tunStrictRoute', 'tunIpv6', 'autoStart', 'startMinimized', 'autoConnect', 'closeToTray', 'globalHotkey', 'autoCheckUpdates', 'betaUpdates', 'subViaProxy', 'subHwid', 'tun', 'statsEnabled', 'showExitIp', 'useSystemHosts', 'dnsIpv4Only', 'tunFakeIp', 'logToFile', 'sbMux', 'sbMuxPadding', 'sidebarCollapsed', 'testInsecure']) {
     if (typeof src[k] === 'boolean') out[k] = src[k];
   }
   out.socksPort = int(src.socksPort, 1025, 65535, d.socksPort);
