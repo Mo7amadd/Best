@@ -18,6 +18,7 @@ const sb = require('../../../src/core/singbox-config');
 const G = require('../../../src/core/group');
 const { parseHosts } = require('../../../src/core/dns');
 const { effectiveRouting } = require('../../../src/core/routing');
+const { flatXrayOutbound } = require('../../../src/core/custom');
 
 const TUN_TAG = 'tun-in';
 
@@ -177,7 +178,8 @@ function parseCustom(server) {
   let c;
   try { c = JSON.parse(server.config); } catch { throw new AndroidConfigError('CORE_CONFIG'); }
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw new AndroidConfigError('CORE_CONFIG');
-  const outbounds = (Array.isArray(c.outbounds) ? c.outbounds : []).filter((o) => o && typeof o === 'object' && !Array.isArray(o));
+  // Older nested outbounds (vnext / servers) become the flat form newer Xray reads.
+  const outbounds = (Array.isArray(c.outbounds) ? c.outbounds : []).filter((o) => o && typeof o === 'object' && !Array.isArray(o)).map(flatXrayOutbound);
   if (!outbounds.length) throw new AndroidConfigError('CORE_CONFIG');
   delete c.api;
   delete c.metrics;

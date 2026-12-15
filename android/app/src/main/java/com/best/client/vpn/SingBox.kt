@@ -127,17 +127,28 @@ object SingBox {
         }, "best-singbox-log").apply { isDaemon = true }.start()
     }
 
-    /** Points Xray's "proxy" SOCKS outbound (built with a placeholder) at the running sing-box. */
+    /**
+     * Points Xray's "proxy" SOCKS outbound (built with a placeholder) at the running sing-box.
+     * The outbound is in the flat form (address, port, user, pass in settings); the older nested
+     * one (settings.servers[0] with users) is still understood.
+     */
     fun linkXray(xrayConfig: String, sb: Running): String {
         val json = JSONObject(xrayConfig)
         val outs = json.getJSONArray("outbounds")
         for (i in 0 until outs.length()) {
             val o = outs.getJSONObject(i)
             if (o.optString("tag") != "proxy" || o.optString("protocol") != "socks") continue
-            val server = o.getJSONObject("settings").getJSONArray("servers").getJSONObject(0)
+            val settings = o.getJSONObject("settings")
+            val nested = settings.optJSONArray("servers")?.optJSONObject(0)
+            val server = nested ?: settings
             if (server.optString("address") != "127.0.0.1") break
             server.put("port", sb.port)
-            server.put("users", JSONArray().put(JSONObject().put("user", sb.user).put("pass", sb.pass)))
+            if (nested != null) {
+                server.put("users", JSONArray().put(JSONObject().put("user", sb.user).put("pass", sb.pass)))
+            } else {
+                server.put("user", sb.user)
+                server.put("pass", sb.pass)
+            }
             return json.toString()
         }
         throw IllegalStateException("CORE_CONFIG")
