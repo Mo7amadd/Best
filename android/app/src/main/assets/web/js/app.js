@@ -387,6 +387,10 @@ async function testAll(kind = 'real', only = null) {
   // Xray's messages start with the request ('Get "https://…": '): only the reason is kept.
   const failed = (s, r, fallback = 'failed') => { reasons.set(s.id, String((r && r.error) || fallback).replace(/^\w+ "[^"]*": /, '').slice(0, 120)); return 'fail'; };
   const one = async (s) => {
+    // VLESS / Trojan without TLS or REALITY at an internet address: not tested through (its
+    // password or id would cross the internet in the clear), marked failed with its reason, unless
+    // Settings › Tests allows it. The config in use is tested anyway: it carries that traffic already.
+    if (kind !== 'tcp' && !S.settings.testInsecure && s.id !== inUseId() && Core.xray.isInsecure(s)) return failed(s, null, 'unencrypted (not tested)');
     if (kind === 'tcp') {
       const r = await call('net.tcping', { host: s.address, port: Number(s.port), timeout: S.settings.testTimeout });
       return r && r.ms >= 0 ? Math.max(1, r.ms) : failed(s, r);
@@ -441,6 +445,13 @@ async function testAll(kind = 'real', only = null) {
   for (const s of list) if (results[s.id] === 'test') delete results[s.id];
   if (S.testing === run) S.testing = null;
   render();
+  if (S.ui.sortFast) listToTop();
+}
+
+/** The list back at its first row (after it was sorted by the test results). */
+function listToTop() {
+  const el = document.querySelector('.list-scroll');
+  if (el) el.scrollTop = 0;
 }
 
 /** Configs of the list whose last test failed are removed (a subscription's return with its next update). */
@@ -1410,7 +1421,7 @@ function viewSheet() {
       opt('download', t('testSpeed'), t('testSpeedHint'), () => { closeSheet(); testAll('speed'); }),
       opt('globe', t('testUdp'), t('testUdpHint'), () => { closeSheet(); testAll('udp'); }),
       h('div', { class: 'group' },
-        h('button', { class: 'item', onClick: () => { S.ui.sortFast = !S.ui.sortFast; save('ui'); render(); } },
+        h('button', { class: 'item', onClick: () => { S.ui.sortFast = !S.ui.sortFast; save('ui'); render(); if (S.ui.sortFast) listToTop(); } },
           h('div', { class: 'item-main' }, t('sortFastest')), switchEl(S.ui.sortFast)),
         h('button', { class: 'item', onClick: useFastest }, icon('check', 19, 1.8), h('div', { class: 'item-main' }, t('useFastest'))),
         h('button', { class: 'item', onClick: () => { S.delays = {}; S.speeds = {}; S.ui.metric = 'delay'; save('ui'); closeSheet(); } }, icon('trash', 19, 1.8), h('div', { class: 'item-main' }, t('clearResults')))),
