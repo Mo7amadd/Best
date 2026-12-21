@@ -39,8 +39,8 @@ android {
         applicationId = "com.best.client"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.0.1-beta.3"
+        versionCode = 14
+        versionName = "1.0.1-beta.4"
         buildConfigField("String", "XRAY_LIB", "\"$libv2rayVersion\"")
         // Best's own updates come only from this repository's releases tagged android-v*.
         buildConfigField("String", "SINGBOX", "\"$singboxVersion\"")
