@@ -108,9 +108,10 @@ function matchText(v, re, max) {
   return s && re.test(s) ? s : '';
 }
 
-// ---- MASQUE (Xray 26.11+): CONNECT-IP over HTTP/3 or HTTP/2. No share-link format exists.
+// ---- MASQUE (Xray 26.11+): CONNECT-IP over HTTP/3 or HTTP/2.
 const MASQUE_DEFAULT_PATH = '/.well-known/masque/ip/{target}/{ipproto}/';
 const MASQUE_WARP_SNI = 'consumer-masque.cloudflareclient.com';
+const WARP_DEVICE_ADDRESS = '172.16.0.2/32'; // every WARP device gets it; used when a link names none
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 const isIp = (x) => IPV4.test(x) || (x.includes(':') && isIPv6(x));
 const isIpOrPrefix = (x) => {
@@ -558,6 +559,47 @@ function parseWireguard(u) {
   };
 }
 
+/**
+ * masque:// as 3x-ui writes it. The part before "@" is a WARP private key (with publickey, address and
+ * dns); a server's own login travels in headers, a JSON object with a Basic Authorization header.
+ */
+function parseMasque(u) {
+  const p = u.params;
+  const s = {
+    protocol: 'masque',
+    remark: remarkFromHash(u.hash),
+    address: parseHost(u.host),
+    port: parsePort(u.port || 443),
+    tls: 'tls',
+    sni: cleanText(p.sni, 253),
+    alpn: splitList(p.alpn || 'h3'),
+    fingerprint: pick(FINGERPRINTS, p.fp, ''),
+    allowInsecure: boolish(p.allowInsecure ?? p.insecure),
+    host: cleanText(p.host, 260),
+    path: cleanText(p.path, 1024),
+    remoteDns: listOf(p.dns, 4).filter(isIp),
+    finalmask: jsonObjectText(p.fm),
+    ...extraTlsParams(p),
+  };
+  const key = decodeComponent(u.userinfo);
+  if (key) {
+    s.warpPrivateKey = key;
+    s.warpPublicKey = p.publickey;
+    s.warpAddress = p.address || WARP_DEVICE_ADDRESS;
+    return s;
+  }
+  const headers = JSON.parse(jsonObjectText(p.headers) || '{}');
+  const name = Object.keys(headers).find((k) => k.toLowerCase() === 'authorization');
+  if (name === undefined) return s;
+  const m = /^Basic\s+(\S+)$/i.exec(String(headers[name]).trim());
+  if (!m) throw new Error('MASQUE: only a user name and password sign-in is supported');
+  const login = b64decode(m[1]);
+  const ci = login.indexOf(':');
+  s.username = ci >= 0 ? login.slice(0, ci) : login;
+  s.password = ci >= 0 ? login.slice(ci + 1) : '';
+  return s;
+}
+
 /** Parse one share link. Throws on anything malformed or unsupported. */
 function parseLink(raw) {
   const link = cleanText(raw, MAX_LINK_LENGTH);
@@ -578,6 +620,7 @@ function parseLink(raw) {
     case 'naive+quic': s = parseNaive(splitUrl(link), true); break;
     case 'tuic': s = parseTuic(splitUrl(link)); break;
     case 'wireguard': case 'wg': s = parseWireguard(splitUrl(link)); break;
+    case 'masque': s = parseMasque(splitUrl(link)); break;
     // AmneziaWG (3x-ui exports it as vpn://<base64 .conf>): neither Xray nor sing-box can run it.
     case 'vpn': case 'awg': throw new Error('AMNEZIA_UNSUPPORTED');
     default: throw new Error('unsupported link type: ' + cleanText(scheme, 20));
@@ -806,7 +849,6 @@ function toLink(server) {
   const s = normalizeServer(server);
   if (s.protocol === 'custom') throw new Error('CUSTOM_NO_LINK');
   if (s.protocol === 'group') throw new Error('GROUP_NO_LINK');
-  if (s.protocol === 'masque') throw new Error('MASQUE_NO_LINK');
   const name ='#' + encodeURIComponent(s.remark || s.address);
   switch (s.protocol) {
     case 'vless':
@@ -867,6 +909,16 @@ function toLink(server) {
       return `wireguard://${encodeURIComponent(s.privateKey)}@${hostPart(s)}/${q({
         publickey: s.peerPublicKey, presharedkey: s.presharedKey, address: s.localAddress, reserved: s.reserved, mtu: s.mtu,
       })}${name}`;
+    case 'masque': {
+      const login = s.username || s.password ? JSON.stringify({ Authorization: 'Basic ' + b64encode(`${s.username || ''}:${s.password || ''}`) }) : undefined;
+      return `masque://${s.warpPrivateKey ? encodeURIComponent(s.warpPrivateKey) + '@' : ''}${hostPart(s)}${q({
+        type: 'masque', security: 'tls', sni: s.sni, fp: s.fingerprint, allowInsecure: s.allowInsecure,
+        // One protocol, the one Xray dials: HTTP/2 only when h2 is there without h3.
+        alpn: (s.alpn || []).includes('h2') && !s.alpn.includes('h3') ? 'h2' : 'h3',
+        host: s.host, path: s.path, dns: s.remoteDns, publickey: s.warpPublicKey, address: s.warpAddress, headers: login,
+        ech: s.ech, pcs: s.pcs, vcn: s.vcn, cs: s.cipherSuites, fm: s.finalmask,
+      })}${name}`;
+    }
     default:
       throw new Error('cannot build link');
   }

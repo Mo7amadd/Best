@@ -371,11 +371,6 @@ export async function openEditor(id, preset) {
       preview.replaceChildren(h('span', { class: 'section-label' }, t('ed_linkPreview')), h('div', { class: 'ed-error' }, icon('alert', 14), h('span', null, r.error)));
       return;
     }
-    if (r.noLink) {
-      // Valid, but the protocol has no share-link format (MASQUE).
-      preview.replaceChildren(h('span', { class: 'section-label' }, t('ed_linkPreview')), h('div', { class: 'dim' }, t(r.noLink)));
-      return;
-    }
     preview.replaceChildren(
       h('div', { class: 'row' }, h('span', { class: 'section-label grow' }, t('ed_linkPreview')),
         button(t('copy'), { size: 'sm', icon: 'copy', variant: 'ghost', onClick: async () => { await api.copy(r.link); toast(t('copied'), 'success'); } }),

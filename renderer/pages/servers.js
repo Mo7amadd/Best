@@ -484,7 +484,7 @@ function rowMenu(at, s) {
   const many = ui.selected.size > 1;
   const ids = selectedIds();
   const custom = s.protocol === 'custom';
-  const noLink = custom || s.protocol === 'masque'; // no share-link format
+  const noLink = custom; // no share-link format
   showMenu(at, [
     !many && { label: t('m_connect'), icon: 'power', onClick: () => useServer(s.id) },
     !many && { label: t('m_edit'), icon: 'edit', onClick: () => openEditor(s.id) },

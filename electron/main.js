@@ -1826,7 +1826,6 @@ function registerIpc() {
   handle('server:preview', (input) => {
     try {
       const s = normalizeServer(input);
-      if (s.protocol === 'masque') return { noLink: 'MASQUE_NO_LINK' };
       return { link: toLink(s) };
     } catch (e) { return { error: cleanText(e.message, 200) }; }
   });
