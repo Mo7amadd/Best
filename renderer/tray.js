@@ -1,7 +1,7 @@
-// Tray popover: quick connect, fastest servers, system proxy mode.
+// Tray popover: quick connect, fastest servers, system proxy mode, TUN.
 
-import { h, mount, icon, segmented, button } from './dom.js';
-import { t, setLanguage, num } from './i18n.js';
+import { h, mount, icon, segmented, button, toggle } from './dom.js';
+import { t, setLanguage, num, IS_MAC } from './i18n.js';
 
 const api = window.best;
 let S = null;
@@ -13,6 +13,12 @@ function theme(settings) {
   document.documentElement.dataset.theme = th;
   document.documentElement.dataset.accent = settings.accent;
   setLanguage(settings.language);
+}
+
+/** Runs one action; the buttons that start a connection wait until it is done. */
+async function act(fn) {
+  busy = true; render();
+  try { await fn(); } finally { busy = false; render(); }
 }
 
 function tier(ms) { return ms < 300 ? 3 : ms < 700 ? 2 : 1; }
@@ -50,8 +56,15 @@ function render() {
       h('span', { class: 'section-label', style: { padding: '0 4px' } }, t('systemProxy')),
       segmented(['off', 'on', 'pac'].map((m) => ({ value: m, label: t(`proxy_${m}`) })), S.settings.proxyMode, (m) => api.setProxyMode(m), { small: true }),
       h('div', { class: 'tray-meta' },
-        h('span', null, `${t('routing')}: `, h('b', null, routeLabel)),
-        h('span', null, 'TUN: ', h('b', null, S.settings.tun ? t('on') : t('off'))))),
+        h('span', null, `${t('routing')}: `, h('b', null, routeLabel))),
+      // TUN: a switch when it can be used, otherwise the way to it ("Run as administrator" on
+      // Windows, "Install helper service" on macOS)
+      h('div', { class: 'tray-tun', title: !S.tunAvailable && IS_MAC ? t('tunNeedsAdmin') : undefined },
+        h('span', { class: 'nm' }, t('tunMode')),
+        S.tunAvailable
+          ? [h('span', { class: 'st' }, S.settings.tun ? t('on') : t('off')),
+            toggle(S.settings.tun, (v) => act(() => api.setSettings({ tun: v })), { label: t('tunMode'), disabled: busy })]
+          : button(t('runAsAdmin'), { size: 'sm', disabled: busy, onClick: () => act(() => api.relaunchAdmin()) }))),
     h('div', { class: 'tray-foot' },
       button(t('openApp'), { onClick: () => api.showMain() }),
       S.core.running || S.core.tun ? button(t('disconnect'), { variant: 'ghost', onClick: async () => { busy = true; render(); try { await api.disconnect(); } finally { busy = false; render(); } } }) : null,
