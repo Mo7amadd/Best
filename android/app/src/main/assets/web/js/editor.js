@@ -277,14 +277,14 @@ export function createEditor(ctx) {
     }
 
     let link = '';
-    if (p !== 'custom' && p !== 'group' && p !== 'masque') {
+    if (p !== 'custom' && p !== 'group') {
       try { link = Core.links.toLink(Core.links.normalizeServer({ ...outgoing(d), id: e.id || undefined })); } catch { link = ''; }
     }
     if (p !== 'group') {
       body.push(...section(t('ed_link'),
         h('div', { class: 'field' },
           h('textarea', { class: 'ltr', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', 'data-key': 'f-link', placeholder: link || 'vless://…', value: e.link || '', onInput: (ev) => { e.link = ev.target.value; } }),
-          h('small', null, p === 'masque' ? t('MASQUE_NO_LINK') : t('ed_linkHint'))),
+          h('small', null, t('ed_linkHint'))),
         h('button', { class: 'item', onClick: fillFromLink }, icon('link', 19, 1.8), h('div', { class: 'item-main', style: { color: 'var(--accent)' } }, t('ed_readLink')))));
     }
 
