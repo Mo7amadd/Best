@@ -669,7 +669,7 @@ html[dir="rtl"] .upd-banner { padding: 10px 16px 10px 10px; }
 .blurred { color: var(--text-2); opacity: .8; filter: blur(2.6px); font-size: 13.5px; }
 /* Let the blur bleed past the cell edge instead of being cut off on the left. */
 .trow > .cell-addr:has(.blurred), .conn-tags .chip:has(.blurred), .cell-addr:has(.blurred) { overflow: visible; }
-.blurred { padding-inline: 1px; }
+.blurred { padding-inline: 1px; vertical-align: baseline; } /* "middle" made the line taller than with the real address */
 /* Subscription cards: wide enough for all four buttons on one row, also on big monitors. */
 .sub-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); }
 .sub-actions { flex-wrap: nowrap; }
