@@ -70,7 +70,7 @@ function row(r) {
       h('span', { class: 'upd-repo' }, ltr(`github.com/${r.repo}`, 'mono'))),
     h('div', { class: 'upd-ver' },
       h('span', { class: 'dim' }, t('upd_current')), h('b', null, ltr(current, 'mono')),
-      item && item.custom ? h('span', { class: 'chip' }, t('upd_updatedCopy')) : null),
+      item && item.custom ? h('span', { class: 'chip', title: t('upd_updatedCopy_d') }, t('upd_updatedCopy')) : null),
     h('div', { class: 'upd-ver' },
       h('span', { class: 'dim' }, t('upd_latest')), h('b', null, ltr(item && item.latest ? item.latest : '—', 'mono'))),
     h('div', { class: 'upd-status' }, statusOf(item, r.id)),

@@ -22,6 +22,7 @@ const EventEmitter = require('events');
 const zlib = require('zlib');
 const { app, session, net } = require('electron');
 const { coreAsset, coreFiles, exeName: platformExeName, devCoresFolder } = require('./platform');
+const { compareVersions } = require('./appupdate');
 
 const MAX_DOWNLOAD = 200 * 1024 * 1024;
 // bsdtar on both systems (it unpacks zip and tar.gz); a full path, never one from the current folder.
@@ -141,17 +142,27 @@ function mihomoUserOnly() {
 }
 function userGeoDir() { return path.join(app.getPath('userData'), 'geo'); }
 
-/** Path of the core executable that will be used (an updated copy wins over the bundled one). */
+/** One file as it is now: path, change time and size ('' when it is not there). */
+function fileKey(p) {
+  try { const s = fs.statSync(p); return `${p}|${s.mtimeMs}|${s.size}`; } catch { return ''; }
+}
+/** Downloaded copies (fileKey) that are not newer than the bundled core: see Updater.skipOldCopies. */
+const oldCopies = new Set();
+
+function bundledExe(core) { return path.join(bundledDir(), coreSub(core), exeName(core)); }
+
+/** Path of the core executable that will be used (a newer downloaded copy wins over the bundled one). */
 function coreExe(core) {
   const name = path.join(coreSub(core), exeName(core));
-  const bundled = path.join(bundledDir(), name);
+  const bundled = bundledExe(core);
+  const usable = (p) => { const k = fileKey(p); return Boolean(k) && !oldCopies.has(k); };
   if (adminOnly()) {
     const p = path.join(protectedCoresDir(), name);
-    return fs.existsSync(p) ? p : bundled;
+    return usable(p) ? p : bundled;
   }
   // Normal runs: the most recently installed update, wherever it was installed.
   const found = [userCoresDir(), ...(protectedInstall() ? [protectedCoresDir()] : [])]
-    .map((d) => path.join(d, name)).filter((p) => fs.existsSync(p));
+    .map((d) => path.join(d, name)).filter(usable);
   if (!found.length) return bundled;
   return found.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
 }
@@ -210,7 +221,7 @@ function extInstalled(id) {
   return Boolean(c && c.kind === 'ext' && c.files.every(([, t]) => fs.existsSync(path.join(userGeoDir(), t))));
 }
 
-/** Core file (path and change time) → its version: see currentVersion. */
+/** Core file (fileKey) → its version: see versionOf. */
 const versionCache = new Map();
 
 function sha256File(file) {
@@ -454,18 +465,38 @@ class Updater extends EventEmitter {
     const c = COMPONENTS[id];
     if (c.kind === 'core') {
       if (id === 'mihomo' && !mihomoInstalled()) return '';
-      // Starting a program blocks Best for a moment on Windows: the version of the same file (path
-      // and time) is asked only once.
-      const exe = coreExe(coreOfId(id));
-      let key = '';
-      try { key = `${exe}|${fs.statSync(exe).mtimeMs}`; } catch { /* asked below */ }
-      if (key && versionCache.has(key)) return versionCache.get(key);
-      const out = await run(exe, [id === 'mihomo' ? '-v' : 'version']).catch(() => '');
-      const v = (id === 'xray' ? /Xray ([\d.]+)/ : id === 'mihomo' ? /v(\d+\.\d+\.\d+)/ : /version ([\d.]+)/).exec(out)?.[1] || '';
-      if (key && v) versionCache.set(key, v);
-      return v;
+      return this.versionOf(id, coreExe(coreOfId(id)));
     }
     return (this.meta[id] && this.meta[id].tag) || '';
+  }
+
+  /** The version a core program reports ('' when it does not run). */
+  async versionOf(id, exe, opts) {
+    // Starting a program blocks Best for a moment on Windows: the same file is asked only once.
+    const key = fileKey(exe);
+    if (key && versionCache.has(key)) return versionCache.get(key);
+    const out = await run(exe, [id === 'mihomo' ? '-v' : 'version'], opts).catch(() => '');
+    const v = (id === 'xray' ? /Xray ([\d.]+)/ : id === 'mihomo' ? /v(\d+\.\d+\.\d+)/ : /version ([\d.]+)/).exec(out)?.[1] || '';
+    if (key && v) versionCache.set(key, v);
+    return v;
+  }
+
+  /**
+   * At start-up: a core downloaded earlier from Updates is used only while it is newer than the
+   * one that came with Best. After an app update brings the same or a newer core, the old copy is
+   * left where it is but no longer used (it kept winning over the newer bundled core before).
+   */
+  async skipOldCopies() {
+    for (const id of ['xray', 'singbox']) {
+      const core = coreOfId(id);
+      while (this.isCustom(id)) {
+        const copy = coreExe(core);
+        const [have, own] = await Promise.all([copy, bundledExe(core)].map((p) => this.versionOf(id, p, { timeout: 8000 })));
+        if (!have || !own || compareVersions(have, own) > 0) break;
+        oldCopies.add(fileKey(copy));
+        this.log(`${core}: the downloaded ${have} is not newer than the ${own} that came with Best, which is used now`);
+      }
+    }
   }
 
   /** Check all components. Returns the list of ids with an update available. */

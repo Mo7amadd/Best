@@ -2102,6 +2102,7 @@ app.whenReady().then(async () => {
   if (settings.tun && !tunAvailable()) { settings = { ...settings, tun: false }; saveSettings(); }
   if (settings.allowLan && (!settings.lanUser || !settings.lanPass)) { settings = { ...settings, lanUser: settings.lanUser || 'best', lanPass: settings.lanPass || crypto.randomBytes(9).toString('base64url') }; saveSettings(); }
   createUpdater();
+  await updater.skipOldCopies().catch((e) => cores.log('app', `core versions: ${e.message}`));
   registerIpc();
   createTray();
   const hidden = process.argv.includes('--hidden') || settings.startMinimized;
