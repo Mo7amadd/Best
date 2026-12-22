@@ -348,9 +348,6 @@ function buildDelayConfig(server, settings) {
       routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', inboundTag: ['loop-in'], outboundTag: 'loop-out' }] },
     };
   }
-  if (settings.fragment && server.tls === 'tls') {
-    outbounds.push({ tag: 'fragment', protocol: 'freedom', settings: { fragment: { packets: settings.fragmentPackets || 'tlshello', length: settings.fragmentLength || '100-200', interval: settings.fragmentInterval || '10-20' } } });
-  }
   return { log: { loglevel: 'none' }, outbounds };
 }
 
@@ -364,7 +361,7 @@ function buildTestConfig(server, settings, ips = {}, ctx = {}) {
   const plan = planFor(server, settings, ctx) || { core: x.needsSingBox(server) ? 'sing-box' : 'xray', members: null, main: withDefaults(server, settings), front: null };
   if (plan.core === 'sing-box') return { core: 'singbox', config: singBoxConfig(plan, settings, ips) };
   const s = prepSettings(settings);
-  const config = buildDelayConfig(plan.main, s);
+  const config = buildDelayConfig(plan.main, plan.front ? { ...s, fragment: false } : s); // behind a front only the front is fragmented
   if (plan.front) {
     if (x.needsLoopback(plan.front)) throw new AndroidConfigError('SKIP');
     const keep = { inbounds: config.inbounds, routing: config.routing };

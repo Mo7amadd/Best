@@ -129,10 +129,11 @@ function buildComposite(plan, settings, routing, { loopPorts = [], loopbackPort 
   const first = group ? plan.members[0] : plan.main;
   if (plan.core === 'xray') {
     // The base is built for one server; its proxy / forwarder parts are replaced below.
-    const base = x.buildXrayConfig(first, settings, routing, { loopbackPort: x.needsLoopback(first) ? (group ? 1 : loopbackPort) : 0, statsPort });
+    const own = plan.front ? { ...settings, fragment: false } : settings; // behind a front only the front is fragmented
+    const base = x.buildXrayConfig(first, own, routing, { loopbackPort: x.needsLoopback(first) ? (group ? 1 : loopbackPort) : 0, statsPort });
     let targets;
     if (group) {
-      xrayGroup(base, plan.members, settings, plan.strategy, x, loopPorts);
+      xrayGroup(base, plan.members, own, plan.strategy, x, loopPorts);
       targets = [...plan.members.map((_, i) => (loopPorts[i] ? null : `m-${i}`)).filter(Boolean), ...(loopPorts.some(Boolean) ? ['loop-out'] : [])];
     } else {
       targets = x.needsLoopback(first) ? ['loop-out'] : ['proxy'];

@@ -85,6 +85,26 @@ function applyFinalMask(ss, s, extra) {
   if (fm && typeof fm === 'object' && Object.keys(fm).length) ss.finalmask = fm;
 }
 
+/**
+ * TLS fragment (Settings) as a mask of the server's own connection. Its older place, a freedom
+ * outbound the server dialed through, is deprecated in Xray 26.12.22; every 26.x core reads this one.
+ */
+function fragmentMask(settings) {
+  return {
+    type: 'fragment',
+    settings: {
+      packets: settings.fragmentPackets || 'tlshello',
+      length: settings.fragmentLength || '100-200',
+      delay: settings.fragmentInterval || '10-20',
+    },
+  };
+}
+
+/** The link brings its own fragment mask: that one is kept, not cut a second time. */
+function hasFragment(s) {
+  try { return JSON.parse(s.finalmask || '{}').tcp.some((m) => m && m.type === 'fragment'); } catch { return false; }
+}
+
 /** Hysteria2 through Xray 26 native outbound (same shape 3x-ui generates for its JSON subscriptions). */
 function hysteriaOutbound(s, tag) {
   const tls = { serverName: s.sni || s.address, alpn: s.alpn && s.alpn.length ? s.alpn : ['h3'] };
@@ -173,10 +193,8 @@ function streamSettings(s, settings) {
     };
     if (s.pqv) ss.realitySettings.mldsa65Verify = s.pqv;
   }
-  applyFinalMask(ss, s);
-  if (settings && settings.fragment && s.tls === 'tls') {
-    ss.sockopt = { dialerProxy: 'fragment' };
-  }
+  const mask = settings && settings.fragment && s.tls === 'tls' && !hasFragment(s) ? { tcp: [fragmentMask(settings)] } : null;
+  applyFinalMask(ss, s, mask);
   return ss;
 }
 
@@ -227,20 +245,6 @@ function proxyOutbound(s, settings, tag = 'proxy') {
     if (['vmess', 'vless'].includes(s.protocol)) ob.settings.multiplex = { maxInnerConns: max }; // since 26.12.22, for these two only
   }
   return ob;
-}
-
-function fragmentOutbound(settings) {
-  return {
-    tag: 'fragment',
-    protocol: 'freedom',
-    settings: {
-      fragment: {
-        packets: settings.fragmentPackets || 'tlshello',
-        length: settings.fragmentLength || '100-200',
-        interval: settings.fragmentInterval || '10-20',
-      },
-    },
-  };
 }
 
 function userRules(routing) {
@@ -389,7 +393,6 @@ function buildXrayConfig(server, settings, routing, { loopbackPort = 0, statsPor
   // (localtest.me, a LAN DNS trick…) would slip through on a direct route. freedom checks the
   // address it finally dials, after the name was resolved.
   if (settings.allowLan) outbounds[1].settings = { finalRules: [LOOPBACK_FINAL_RULE] };
-  if (settings.fragment) outbounds.push(fragmentOutbound(settings));
   const ins = inbounds(settings);
   const rules = routingRules(routing);
   // With LAN sharing on, other devices must not reach services that only listen on this computer.
@@ -453,7 +456,6 @@ function buildXrayTestConfig(servers, settings, basePort, { socks = false } = {}
   });
   outb.push({ tag: 'direct', protocol: 'freedom' });
   if (anyLoop) outb.push({ tag: 'loop-out', protocol: 'freedom' });
-  if (settings.fragment) outb.push(fragmentOutbound(settings));
   return {
     log: { loglevel: 'error' },
     inbounds: inb,
