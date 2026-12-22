@@ -11,6 +11,7 @@ const BLOCK = 64; // servers in one test core
 const BLOCKS = 3; // test cores of that size at a time
 const FULL_CORES = 6; // full JSON configs at a time: each needs a core of its own
 const CHECKS = 128; // reachability checks at a time
+const TUNNEL_MS = 15000; // for an OpenVPN tunnel to come up in a test core
 const REACH_MS = 3000; // a TCP handshake: long enough for one lost packet to be sent again
 
 /** `count` neighbouring local ports, never the ones of another test core that is still starting. */
@@ -52,9 +53,22 @@ function plainTcp(s) {
   return ['vmess', 'vless', 'trojan', 'shadowsocks', 'socks', 'http', 'anytls', 'naive'].includes(s.protocol);
 }
 
+/** Until an OpenVPN tunnel is up its test core refuses every connection at once: ask again until one gets through. */
+async function tunnelReady(port, settings, stopped) {
+  const end = Date.now() + TUNNEL_MS;
+  while (!stopped() && Date.now() < end) {
+    const t0 = Date.now();
+    const value = await tester.realDelay(port, settings.testUrl, settings.testTimeout, {});
+    if (value >= 0 || Date.now() - t0 > 1000) return true; // answered, or on its way through the tunnel: measured next
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return false;
+}
+
 /**
  * Measure `list`. kind: 'real' (delay), 'udp', 'speed', or 'all' (delay, then UDP where it works).
- * ctx: { settings, cores, coreOf, withDefaults, locals, log, nameOf }
+ * ctx: { settings, cores, coreOf, withDefaults, locals, log, nameOf, livePorts }
+ * livePorts(s): { http, socks } of the running connection when `s` must be measured through it.
  * on: { started(s, field), result(s, field, value, { reason, connect, last }), speed(s, value) }
  * run.cancelled stops it.
  */
@@ -65,7 +79,8 @@ async function measureAll(ctx, run, list, kind, on) {
   const socks = kind === 'udp' || kind === 'all'; // UDP needs a SOCKS inbound (it takes HTTP requests too)
   const mainField = kind === 'speed' ? 'speed' : kind === 'udp' ? 'udp' : 'delay';
 
-  const step = async (s, field, port) => {
+  const step = async (s, field, ports) => {
+    const port = field === 'udp' ? ports.socks : ports.http;
     on.started(s, field);
     const why = { reason: '' };
     const info = {};
@@ -75,11 +90,12 @@ async function measureAll(ctx, run, list, kind, on) {
     return [value, why.reason, info.connect];
   };
   const measure = async (s, port) => {
-    const [value, reason, connect] = await step(s, mainField, port);
+    const ports = typeof port === 'number' ? { http: port, socks: port } : port;
+    const [value, reason, connect] = await step(s, mainField, ports);
     const more = kind === 'all' && value >= 0 && !stopped();
     on.result(s, mainField, value, { reason, connect, last: !more });
     if (!more) return;
-    const [udp, noUdp] = await step(s, 'udp', port);
+    const [udp, noUdp] = await step(s, 'udp', ports);
     on.result(s, 'udp', udp, { reason: noUdp, last: true });
   };
   const failed = (s, reason) => on.result(s, mainField, -1, { reason, last: true });
@@ -93,7 +109,8 @@ async function measureAll(ctx, run, list, kind, on) {
     reach.set(s.id, check(async () => (stopped() ? '' : tester.deadTcp(s.address, s.port, Math.min(REACH_MS, settings.testTimeout), ctx.locals))));
   };
 
-  const normal = list.filter((s) => s.protocol !== 'custom');
+  const live = list.filter((s) => ctx.livePorts && ctx.livePorts(s));
+  const normal = list.filter((s) => s.protocol !== 'custom' && !live.includes(s));
   const full = list.filter((s) => s.protocol === 'custom');
   normal.forEach(watchReach);
 
@@ -132,6 +149,7 @@ async function measureAll(ctx, run, list, kind, on) {
         const reason = await deadReason(s);
         if (stopped()) return;
         if (reason) { failed(s, reason); return; }
+        if (s.protocol === 'openvpn' && !await tunnelReady(ports.get(s.id), settings, stopped)) { if (!stopped()) failed(s, 'the OpenVPN tunnel did not come up'); return; }
         await slot(async () => { if (!stopped()) await measure(s, ports.get(s.id)); });
       }));
     } finally { await stop(); }
@@ -156,13 +174,16 @@ async function measureAll(ctx, run, list, kind, on) {
     } catch (e) { failed(s, `test core: ${cleanText(e.message, 160)}`); } finally { if (range) range.release(); }
   };
 
+  const runLive = (s) => slot(async () => { if (!stopped()) await measure(s, ctx.livePorts(s)); });
+
   const blocks = [];
   for (let i = 0; i < normal.length; i += BLOCK) blocks.push(normal.slice(i, i + BLOCK));
   if (kind === 'speed') {
+    await tester.pool(live, 1, runLive, stopped);
     await tester.pool(blocks, 1, runBlock, stopped);
     await tester.pool(full, 1, runFull, stopped);
   } else {
-    await Promise.all([tester.pool(blocks, BLOCKS, runBlock, stopped), tester.pool(full, FULL_CORES, runFull, stopped)]);
+    await Promise.all([...live.map(runLive), tester.pool(blocks, BLOCKS, runBlock, stopped), tester.pool(full, FULL_CORES, runFull, stopped)]);
   }
 }
 

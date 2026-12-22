@@ -667,6 +667,34 @@ try {
     await ev(`(() => { const i = document.activeElement; i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); })()`); await wait(300);
   });
 
+  await check('OpenVPN: a dropped .ovpn asks for its login, and has no link', async () => {
+    const dir = fs.mkdtempSync(path.join(dataRoot, 'ovpn-'));
+    const ovpn = path.join(dir, 'ui-office.ovpn');
+    fs.writeFileSync(path.join(dir, 'ca.crt'), '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n');
+    fs.writeFileSync(ovpn, 'client\ndev tun\nremote 127.0.0.4 1194\nca ca.crt\nauth-user-pass\n');
+    const data = { items: [], files: [ovpn], dragOperationsMask: 1 };
+    for (const type of ['dragEnter', 'dragOver']) await send('Input.dispatchDragEvent', { type, x: 700, y: 400, data });
+    await wait(150);
+    assert(await ev(`!document.querySelector('.drop-hint').hidden`), 'no hint while dragging');
+    await send('Input.dispatchDragEvent', { type: 'drop', x: 700, y: 400, data });
+    await wait(500);
+    const fields = await ev(`[...document.querySelectorAll('.ovpn-login input')].map((i) => i.type).join(' ')`);
+    assert(fields === 'text password' && await ev(`document.querySelector('.drop-hint').hidden`), `login fields: ${fields}`);
+    await send('Input.insertText', { text: 'ann' });
+    await ev(`document.querySelectorAll('.ovpn-login input')[1].focus()`);
+    await send('Input.insertText', { text: 'pw 1' });
+    await click(...await center('.modal-actions .btn.primary')); await wait(500);
+    const id = await ev(`best.getState().then((s) => s.servers.find((x) => x.remark === 'ui-office').id)`);
+    const saved = await ev(`best.getServer('${id}')`);
+    assert(saved.username === 'ann' && saved.password === 'pw 1' && !(await ev(`Boolean(document.querySelector('.modal'))`)), 'the login was not saved');
+    await ev(`(() => { const r = [...document.querySelectorAll('.srow')].find((x) => /ui-office/.test(x.textContent)); const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 200, clientY: b.top + 5 })); })()`);
+    await wait(200);
+    const menu = await ev(`document.querySelector('.menu').textContent`);
+    assert(/OpenVPN/.test(menu) && !/QR/.test(menu), `menu: ${menu}`);
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(150);
+    await ev(`best.removeServers(['${id}'])`); await wait(200);
+  });
+
   await check('full test: one click measures the list; a dead server ends as failed, with no UDP or speed', async () => {
     await ev(`best.importText('vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.3:9?security=none&type=tcp#ui-dead')`); await wait(500);
     await ev(`window.__fullTest = new Promise((r) => { const seen = []; best.on('test', (e) => { seen.push(e.kind + (e.running ? '+' : '-')); if (!e.running) r(seen.join(' ')); }); }); 0`);

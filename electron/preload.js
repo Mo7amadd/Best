@@ -1,7 +1,7 @@
 'use strict';
 // The only bridge between the UI and the main process: a fixed list of calls, no raw ipcRenderer.
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const invoke = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);
 const EVENTS = ['state', 'log', 'toast', 'test', 'test-result', 'test-start', 'test-progress', 'stats', 'connections', 'progress'];
@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('best', {
   importClipboard: invoke('server:importClipboard'),
   scanScreen: invoke('server:scanScreen'),
   openConfigFile: invoke('server:openFile'),
+  dropConfigFile: (file) => ipcRenderer.invoke('server:dropFile', webUtils.getPathForFile(file)),
+  loginServer: invoke('server:login'),
   getLink: invoke('server:link'),
   copyLinks: invoke('server:copyLinks'),
   getQr: invoke('server:qr'),

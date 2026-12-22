@@ -97,7 +97,7 @@ function xrayChain(config, front, settings, x, targets, frontLoopPort = 0) {
 function singBoxGroup(config, members, settings, sb) {
   const tags = members.map((_, i) => `m-${i}`);
   const outs = []; const eps = [];
-  members.forEach((s, i) => (s.protocol === 'wireguard' ? eps.push(sb.wireguardEndpoint(s, tags[i])) : outs.push(sb.singBoxOutbound(s, tags[i]))));
+  members.forEach((s, i) => { const e = sb.singBoxEndpoint(s, tags[i]); if (e) eps.push(e); else outs.push(sb.singBoxOutbound(s, tags[i])); });
   config.outbounds = [
     { type: 'urltest', tag: 'proxy', outbounds: tags, url: settings.testUrl || 'https://www.gstatic.com/generate_204', interval: '1m', tolerance: 50, idle_timeout: '30m' },
     ...outs,
@@ -109,10 +109,10 @@ function singBoxGroup(config, members, settings, sb) {
 }
 
 function singBoxChain(config, front, sb, targets) {
-  const f = front.protocol === 'wireguard' ? sb.wireguardEndpoint(front, 'f-0') : sb.singBoxOutbound(front, 'f-0');
+  const endpoint = sb.singBoxEndpoint(front, 'f-0');
   for (const o of [...config.outbounds, ...(config.endpoints || [])]) if (targets.includes(o.tag)) o.detour = 'f-0';
-  if (front.protocol === 'wireguard') config.endpoints = [...(config.endpoints || []), f];
-  else config.outbounds.push(f);
+  if (endpoint) config.endpoints = [...(config.endpoints || []), endpoint];
+  else config.outbounds.push(sb.singBoxOutbound(front, 'f-0'));
   return config;
 }
 

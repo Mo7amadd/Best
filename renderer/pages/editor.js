@@ -80,6 +80,7 @@ export async function openEditor(id, preset) {
     if (p === 'vless') rows.push(field(t('f_flow'), pick('flow', ['', 'xtls-rprx-vision', 'xtls-rprx-vision-udp443'])), field(t('f_encryption'), text('encryption')));
     if (p === 'shadowsocks') rows.push(field(t('f_cipher'), pick('cipher', SS_METHODS)));
     if (['socks', 'http', 'naive'].includes(p)) rows.push(field(t('f_username'), text('username')));
+    if (p === 'openvpn' && draft.ovpn.login) rows.push(field(t('f_username'), text('username')), field(t('f_password'), text('password', { type: 'password' })));
     if (['trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'hysteria', 'tuic', 'anytls', 'naive'].includes(p)) rows.push(field(t('f_password'), text('password'), { full: !['socks', 'http', 'naive', 'tuic'].includes(p) }));
     if (p === 'shadowsocks') {
       rows.push(field(t('f_plugin'), pick('plugin', ['', 'obfs-local', 'v2ray-plugin'], true)));
@@ -314,7 +315,8 @@ export async function openEditor(id, preset) {
     if (draft.protocol === 'masque' && draft.__warp === undefined) draft.__warp = Boolean(draft.warpPrivateKey);
     const custom = draft.protocol === 'custom';
     const group = draft.protocol === 'group';
-    const parts = [protocolPicker()];
+    const openvpn = draft.protocol === 'openvpn'; // comes from an .ovpn file: no picker, no link
+    const parts = openvpn ? [] : [protocolPicker()];
     if (group) {
       parts.push(...groupBody(), err);
       preview.replaceChildren();
@@ -322,7 +324,7 @@ export async function openEditor(id, preset) {
       return;
     }
     if (!custom) {
-      parts.push(pasteBox());
+      if (!openvpn) parts.push(pasteBox());
       parts.push(segmented([{ value: 'form', label: t('ed_form') }, { value: 'json', label: t('ed_json') }], mode, (m) => {
         if (m === 'form' && !tryJson(false)) return false;
         mode = m; renderBody();
@@ -361,8 +363,8 @@ export async function openEditor(id, preset) {
 
   const refreshPreview = debounce(async () => {
     if (draft.protocol === 'group') return;
-    if (draft.protocol === 'custom') {
-      preview.replaceChildren(h('span', { class: 'section-label' }, t('ed_linkPreview')), h('div', { class: 'dim' }, t('ed_noLink')));
+    if (['custom', 'openvpn'].includes(draft.protocol)) {
+      preview.replaceChildren(h('span', { class: 'section-label' }, t('ed_linkPreview')), h('div', { class: 'dim' }, t(draft.protocol === 'openvpn' ? 'ovpn_noLink' : 'ed_noLink')));
       return;
     }
     let r;

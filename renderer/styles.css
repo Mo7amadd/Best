@@ -210,6 +210,9 @@ html[dir="rtl"] .switch[aria-checked="true"] .switch-knob { transform: translate
 .switch-row .txt { display: flex; flex-direction: column; gap: 2px; }
 .switch-row .txt span:last-child:not(:first-child) { font-size: 12px; color: var(--text-4); }
 
+.drop-hint { position: fixed; inset: 10px; z-index: 190; display: flex; align-items: center; justify-content: center; gap: 10px; pointer-events: none; border: 2px dashed var(--accent); border-radius: 16px; background: color-mix(in srgb, var(--bg) 82%, transparent); font-size: 16px; }
+.drop-hint[hidden] { display: none; }
+
 /* ----------------------------------------------------------------- connection card */
 .conn { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 22px; }
 .power {

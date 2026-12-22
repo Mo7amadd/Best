@@ -34,6 +34,8 @@ const trayI18n = require('./tray-i18n');
 const { normalizeServer, toLink, serverKey, sameConnection, transportLabel, customInboundPorts, parseLink } = require('../src/core/links');
 const { parseContent, parseUserInfo, splitInfoNodes, updateOutcome } = require('../src/core/subscription');
 const hwid = require('../src/core/hwid');
+const { looksLikeOvpn, parseOvpn, missingLogin, serverAddresses } = require('../src/core/ovpn');
+const { besideFile, withLogin } = require('./ovpn');
 const { serverHasIpv6 } = require('./ipv6probe');
 const { sanitizeSettings, sanitizeRouting, DEFAULT_ROUTING, DEFAULT_SETTINGS } = require('../src/core/settings');
 const { effectiveRouting, importRules, exportRules, profileFromPanelRouting } = require('../src/core/routing');
@@ -48,6 +50,7 @@ const { cleanText, randomId, checkSs2022Key } = require('../src/core/util');
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const ICONS = app.isPackaged ? path.join(process.resourcesPath, 'icons') : path.join(__dirname, '..', 'resources', 'icons');
 const APP_ORIGIN = 'app://best';
+const CONFIG_FILES = ['ovpn', 'conf', 'json', 'txt']; // files that can be opened or dropped
 const MAX_SUB_BYTES = 10 * 1024 * 1024;
 
 // Portable mode: a file named "portable" next to Best.exe keeps all data in .\data.
@@ -289,6 +292,7 @@ function publicServer(s) {
     core: coreOf(s),
     via: s.via || '', members: s.protocol === 'group' ? s.members : undefined, memberSub: s.memberSub, strategy: s.strategy,
     delay: s.delay, connect: s.connect, speed: s.speed, udp: s.udp, usageUp: s.usageUp, usageDown: s.usageDown, plain: isUnencrypted(s), insecure: isInsecure(s),
+    ovpn: s.protocol === 'openvpn' ? { username: s.username || '', login: Boolean(s.ovpn.login), missing: missingLogin(s) } : undefined,
   };
 }
 
@@ -348,6 +352,7 @@ async function connect(id) {
   }
   exitInfo = null;
   const plan = planFor(server);
+  needLogins(plan ? [...(plan.members || [plan.main]), plan.front] : [server]);
   if (plan) cores.log('app', `${plan.members ? `group of ${plan.members.length}` : 'chain'}${plan.front ? ` through ${plan.front.remark || plan.front.address}` : ''} on ${plan.core}`);
   await cores.start(withDefaults(server), effective, effRouting(), { tun: settings.tun, plan, core: plan ? '' : coreOf(server) });
   await applyProxyMode();
@@ -426,6 +431,12 @@ async function checkExitIp() {
  * Groups and chains: which servers take part and on which core. Returns null for a plain server.
  * A front server is used as it is (no chain of chains); groups and full JSON configs cannot be fronts.
  */
+/** An OpenVPN server cannot connect before its user name and password are known. */
+function needLogins(list) {
+  const s = list.find((x) => { const m = missingLogin(x); return m.login || m.keyPassword; });
+  if (s) throw new Error(`OVPN_LOGIN_NEEDED:${s.remark || s.address}`);
+}
+
 function planFor(server) {
   if (server.protocol === 'custom') return null;
   const byId = (id) => servers.find((x) => x.id === id);
@@ -441,7 +452,7 @@ function planFor(server) {
   if (viaId && !front) throw new Error('CHAIN_FRONT_MISSING');
   if (front && (front.protocol === 'group' || front.protocol === 'custom')) throw new Error('CHAIN_BAD_FRONT');
   if (!members && !front) return null;
-  const canSingBox = (s) => { if (hysteriaNeedsXray(s)) return false; try { singBoxOutbound(s); return true; } catch { return false; } };
+  const canSingBox = (s) => { if (hysteriaNeedsXray(s)) return false; if (s.protocol === 'openvpn') return true; try { singBoxOutbound(s); return true; } catch { return false; } };
   const core = pickCore([...(members || [server]), ...(front ? [front] : [])], { needsSingBox, canSingBox });
   return { core, members, main: members ? null : withDefaults(server), front, strategy: server.strategy || 'leastPing' };
 }
@@ -466,8 +477,8 @@ function hostsMap() {
  */
 function serverDomains() {
   const out = new Set();
-  for (const s of servers) {
-    const a = String(s.address || '').trim().toLowerCase().replace(/\.$/, '');
+  for (const address of servers.flatMap(serverAddresses)) {
+    const a = String(address || '').trim().toLowerCase().replace(/\.$/, '');
     if (a && a.length <= 253 && /^[a-z0-9.-]+$/.test(a) && /[a-z]/.test(a) && a.includes('.')) out.add(a);
   }
   return [...out].sort().slice(0, 5000);
@@ -609,10 +620,11 @@ async function restartIfRunning() {
 
 function reportConnectError(e) {
   const msg = String(e && e.message || e);
+  if (msg === 'CANCELLED') return; // the user disconnected, or chose another server meanwhile
   cores.log('app', `connect failed: ${msg}`);
   const [code, ...rest] = msg.split(':');
-  const known = ['PORT_BUSY', 'CORE_FAILED', 'TUN_FAILED', 'NO_SERVER', 'SS_BAD_KEY'];
-  toast('error', known.includes(code) ? code : 'CORE_FAILED', known.includes(code) ? rest.join(':') : msg);
+  const known = ['PORT_BUSY', 'CORE_FAILED', 'TUN_FAILED', 'NO_SERVER', 'SS_BAD_KEY'].includes(code) || code.startsWith('OVPN_');
+  toast('error', known ? code : 'CORE_FAILED', known ? rest.join(':') : msg);
   broadcast();
 }
 
@@ -699,7 +711,24 @@ async function importSubscriptionUrls(lines) {
   return results.map((r) => ({ ...r, name: (subs.find((s) => s.id === r.id) || {}).name || '' }));
 }
 
-async function importText(text, subId = '', fileName = '') {
+/** Add the server of an OpenVPN file. `login`: the server when the user name, password or key password is still to be asked. */
+function importOvpn(text, name, readFile) {
+  const server = normalizeServer(parseOvpn(text, { name, readFile }));
+  const res = addServers([server]);
+  const added = res.added ? servers[servers.length - 1] : null;
+  const missing = missingLogin(added);
+  broadcast();
+  return { ...res, errors: 0, login: missing.login || missing.keyPassword ? publicServer(added) : null };
+}
+
+/** Add the servers of a config file the user chose or dropped on the window. */
+function importFile(file) {
+  if (fs.statSync(file).size > 1024 * 1024) throw new Error('file too large');
+  return importText(fs.readFileSync(file, 'utf8'), '', path.basename(file).replace(/\.[a-z0-9]{1,6}$/i, ''), besideFile(file));
+}
+
+async function importText(text, subId = '', fileName = '', readFile = undefined) {
+  if (!subId && looksLikeOvpn(text)) return importOvpn(text, fileName, readFile);
   const urlLines = String(text || '').split(/\s+/).map((l) => l.trim()).filter((l) => /^https?:\/\/[^\s]+$/i.test(l)).slice(0, 20);
   // a file's name names the servers of a WireGuard .conf ("warp.conf" → "warp")
   const r = parseContent(text, { name: fileName });
@@ -822,7 +851,10 @@ async function runTests(ids, kind) {
   };
   // With TUN on, or the cores bound to an adapter of their own, a plain connection from here takes another way than theirs.
   const locals = cores.tun || settings.bindInterface || settings.sendThrough ? ownAddresses() : null;
-  const ctx = { settings, cores, coreOf, withDefaults, nameOf, locals, log: (t) => cores.log('app', t) };
+  // A second OpenVPN connection with the same account can end the first one: the server in use is
+  // measured through the connection it already has.
+  const livePorts = (s) => (s.protocol === 'openvpn' && cores.state.running && cores.state.serverId === s.id ? { http: settings.httpPort, socks: settings.socksPort } : null);
+  const ctx = { settings, cores, coreOf, withDefaults, nameOf, locals, livePorts, log: (t) => cores.log('app', t) };
 
   try {
     if (kind === 'tcping') await pingAll(ctx, run, list, on);
@@ -830,7 +862,7 @@ async function runTests(ids, kind) {
       // A server whose config cannot be built (e.g. a bad Shadowsocks 2022 key) would stop its whole
       // test core from starting: fail it on its own and keep it out.
       const good = list.filter((s) => {
-        try { checkSs2022Key(s); return true; } catch (e) { on.result(s, fields[0], -1, { reason: `config: ${cleanText(e.message, 120)}` }); return false; }
+        try { checkSs2022Key(s); needLogins([s]); return true; } catch (e) { on.result(s, fields[0], -1, { reason: `config: ${cleanText(e.message, 120)}` }); return false; }
       });
       await measureAll(ctx, run, good, kind, on);
       if (kind === 'all' && !run.cancelled) {
@@ -1557,7 +1589,7 @@ function updateTray() {
   const recent = servers.filter((x) => x.subId === (s ? s.subId : '') || !s).slice(0, 25);
   trayMenu = Menu.buildFromTemplate([
     { label: isEngaged() ? t.proxyOff : t.proxyOn, click: () => toggleProxy().catch(reportConnectError) },
-    { label: t.disconnect, enabled: cores.state.running || cores.state.tun, click: () => disconnect().catch(reportConnectError) },
+    { label: t.disconnect, enabled: cores.state.running || cores.state.waiting || cores.state.tun, click: () => disconnect().catch(reportConnectError) },
     { type: 'separator' },
     { label: t.systemProxy, submenu: [modeItem('off', t.off), modeItem('on', t.on), modeItem('pac', 'PAC'), modeItem('keep', t.keep)] },
     { label: t.routing, submenu: routing.profiles.map(profileItem) },
@@ -1664,7 +1696,7 @@ function registerIpc() {
   handle('core:connect', async (id) => { try { await connect(id ? ids(id)[0] : undefined); return true; } catch (e) { reportConnectError(e); return false; } });
   handle('core:disconnect', () => disconnect());
   handle('core:toggle', async () => {
-    if (cores.state.running) { await disconnect(); return true; }
+    if (cores.state.running || cores.state.waiting) { await disconnect(); return true; }
     try { await connect(); return true; } catch (e) { reportConnectError(e); return false; }
   });
   handle('proxy:toggle', async () => { try { return await toggleProxy(); } catch (e) { reportConnectError(e); return false; } });
@@ -1679,9 +1711,10 @@ function registerIpc() {
     if (!servers.some((s) => s.id === sid)) return false;
     activeId = sid;
     saveServers();
-    try { await connect(sid); } catch (e) { reportConnectError(e); }
+    let failed = '';
+    try { await connect(sid); } catch (e) { failed = e.message; reportConnectError(e); }
     broadcast();
-    return true;
+    return failed || true;
   });
   handle('server:get', (id) => { const s = servers.find((x) => x.id === ids(id)[0]); return s ? { ...s } : null; });
   handle('server:save', async (input) => {
@@ -1755,11 +1788,21 @@ function registerIpc() {
   handle('server:importClipboard', async () => importText(String((await clipboard.readText()) || '').slice(0, MAX_SUB_BYTES)));
   handle('server:scanScreen', () => scanScreenQr());
   handle('server:openFile', async () => {
-    const r = await dialog.showOpenDialog(mainWin, { properties: ['openFile'], filters: [{ name: 'Config', extensions: ['json', 'txt', 'conf'] }] });
-    if (r.canceled || !r.filePaths[0]) return null;
-    const stat = fs.statSync(r.filePaths[0]);
-    if (stat.size > 1024 * 1024) throw new Error('file too large');
-    return importText(fs.readFileSync(r.filePaths[0], 'utf8'), '', path.basename(r.filePaths[0]).replace(/\.[a-z0-9]{1,6}$/i, ''));
+    const r = await dialog.showOpenDialog(mainWin, { properties: ['openFile'], filters: [{ name: 'Config', extensions: CONFIG_FILES }] });
+    return r.canceled || !r.filePaths[0] ? null : importFile(r.filePaths[0]);
+  });
+  handle('server:dropFile', (file) => {
+    if (!CONFIG_FILES.includes(path.extname(String(file)).slice(1).toLowerCase())) throw new Error('FILE_NOT_CONFIG');
+    return importFile(String(file));
+  });
+  /** The answers of the user for an OpenVPN server: { username, password, keyPassword }. */
+  handle('server:login', (id, answers) => {
+    const i = servers.findIndex((s) => s.id === ids(id)[0] && s.protocol === 'openvpn');
+    if (i < 0) return false;
+    servers[i] = { ...normalizeServer(withLogin(servers[i], answers || {})), subId: servers[i].subId };
+    saveServers();
+    broadcast();
+    return true;
   });
   handle('server:link', (id) => { const s = servers.find((x) => x.id === ids(id)[0]); return s ? toLink(s) : ''; });
   handle('server:copyLinks', async (list) => {

@@ -7,6 +7,7 @@ import {
 } from '../app.js';
 import { openEditor } from './editor.js';
 import { openSubEditor } from './subs.js';
+import { askLogin, needsLogin } from './ovpn.js';
 import { logLine } from './logs.js';
 import { profileName } from './routing.js';
 import { sortable } from '../drag.js';
@@ -23,7 +24,7 @@ function connectionCard() {
   const engaged = running && (st.proxyMode === 'on' || st.proxyMode === 'pac' || st.tun);
   let statusText;
   let statusCls = '';
-  if (ui.busy) statusText = t('connecting');
+  if (ui.busy || S.core.waiting) statusText = t('connecting');
   else if (!active) statusText = t('st_noServer');
   else if (!running) { statusText = t('st_stopped'); statusCls = 'warn'; }
   // Only the state: the mode (system proxy, TUN) shows in the controls below, explained under them.
@@ -32,7 +33,9 @@ function connectionCard() {
   // With TUN on every program goes through the tunnel: the proxy mode note would mislead then.
   const help = st.tun ? t('proxyHelp_tun') : t(`proxyHelp_${st.proxyMode}`, { socks: `127.0.0.1:${st.socksPort}`, http: `127.0.0.1:${st.httpPort}` });
   // Start when the core is off; Disconnect stops it completely (proxy port, TUN, system proxy set by Best).
-  const startBtn = active && !running && !ui.busy
+  const startBtn = S.core.waiting // an OpenVPN tunnel coming up can take a while: let the user stop it
+    ? button(t('cancel'), { size: 'sm', icon: 'close', variant: 'ghost', onClick: () => run(() => api.disconnect()) })
+    : active && !running && !ui.busy
     ? button(t('st_start'), { size: 'sm', icon: 'play', onClick: () => useServer(active.id) })
     : running && !ui.busy
       ? button(t('disconnect'), { size: 'sm', icon: 'power', variant: 'ghost', onClick: () => run(() => api.disconnect()) })
@@ -451,11 +454,14 @@ function clickRow(e, s, list) {
 }
 
 async function useServer(id) {
+  const server = S.servers.find((s) => s.id === id);
+  if (needsLogin(server) && !await askLogin(server)) return;
   ui.busy = true;
   render();
-  await run(() => api.selectServer(id));
+  const result = await run(() => api.selectServer(id));
   ui.busy = false;
   render();
+  if (result === 'OVPN_AUTH_FAILED' && await askLogin(server)) await useServer(id);
 }
 
 function selectedIds() { return [...ui.selected]; }
@@ -490,10 +496,11 @@ function rowMenu(at, s) {
   const many = ui.selected.size > 1;
   const ids = selectedIds();
   const custom = s.protocol === 'custom';
-  const noLink = custom; // no share-link format
+  const noLink = custom || s.protocol === 'openvpn'; // no share-link format
   showMenu(at, [
     !many && { label: t('m_connect'), icon: 'power', onClick: () => useServer(s.id) },
     !many && { label: t('m_edit'), icon: 'edit', onClick: () => openEditor(s.id) },
+    !many && s.ovpn && s.ovpn.login && { label: t('ovpn_login'), icon: 'shield', onClick: () => askLogin(s) },
     !many && !noLink && { label: t('m_share'), icon: 'qr', onClick: () => shareServer(s.id) },
     !noLink && { label: t('m_copyLink'), icon: 'copy', onClick: async () => { const n = await run(() => api.copyLinks(ids)); toast(t('t_linksCopied', { n: num(n || 0) }), 'success'); } },
     !many && { label: t('m_duplicate'), icon: 'copy', onClick: () => run(() => api.duplicateServer(s.id)) },
@@ -537,7 +544,7 @@ async function useFastest() {
   } else pickBest();
 }
 
-async function importResult(promise) {
+export async function importResult(promise) {
   const r = await run(() => promise);
   if (!r) return;
   if (r.needPermission) { toast(t('t_screenPermission'), 'warning'); return; }
@@ -555,6 +562,7 @@ async function importResult(promise) {
   else toast(r.dup ? t('t_importedDup', { added: num(r.added), dup: num(r.dup) }) : t('t_imported', { added: num(r.added) }), 'success');
   if (r.amnezia) toast(t('AMNEZIA_UNSUPPORTED'), 'warning', 7000);
   else if (r.errors) toast(t('t_importErrors', { n: num(r.errors) }), 'warning');
+  if (r.login) await askLogin(r.login);
 }
 
 function addMenu(anchor) {

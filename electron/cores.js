@@ -11,12 +11,15 @@ const path = require('path');
 const SYS32 = require('path').join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const SYS_PS = require('path').join(SYS32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'); // full path: never a powershell.exe from the current folder
 const fs = require('fs');
-const { app } = require('electron');
+const { app, session } = require('electron');
 
 const { buildXrayConfig, buildXrayTestConfig, needsSingBox, needsLoopback } = require('../src/core/xray-config');
 const { customInboundPorts } = require('../src/core/links');
 const { withOwnInbounds, hardenRaw } = require('../src/core/custom');
 const { buildComposite } = require('../src/core/group');
+const { serverAddresses } = require('../src/core/ovpn');
+const { tunnelUp } = require('./ovpn');
+const { useFileRuleSets, fillRuleSets } = require('./rulesets');
 const { applyBinding } = require('../src/core/bind');
 const { buildMihomoConfig, buildMihomoTestConfig } = require('../src/core/mihomo-config');
 const { GEOSITE } = require('../src/core/country');
@@ -42,7 +45,7 @@ async function lookupServerIps(names, tunUp) {
   }));
   return out;
 }
-const domainsOf = (list) => list.filter(Boolean).map((s) => String(s.address || '').toLowerCase()).filter((a) => a.includes('.') && /[a-z]/.test(a) && /^[a-z0-9.-]{1,253}$/.test(a));
+const domainsOf = (list) => list.filter(Boolean).flatMap(serverAddresses).map((a) => String(a || '').toLowerCase()).filter((a) => a.includes('.') && /[a-z]/.test(a) && /^[a-z0-9.-]{1,253}$/.test(a));
 
 const MAX_LOG = 2000;
 
@@ -166,13 +169,22 @@ class CoreProcess extends EventEmitter {
   }
 }
 
+/** A file from the internet, through the running core. */
+async function getThroughProxy(url, httpPort) {
+  const ses = session.fromPartition('best-rule-sets');
+  await ses.setProxy({ proxyRules: `http=127.0.0.1:${httpPort};https=127.0.0.1:${httpPort}` });
+  const res = await ses.fetch(url, { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(60000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
 class CoreManager extends EventEmitter {
   constructor() {
     super();
     this.main = null;
     this.tun = null;
     this.logs = [];
-    this.state = { running: false, core: null, tun: false, serverId: null, error: '' };
+    this.state = { running: false, waiting: false, core: null, tun: false, serverId: null, error: '' };
     this.expectedStop = false;
   }
 
@@ -235,7 +247,13 @@ class CoreManager extends EventEmitter {
     const needIps = !custom && (core === 'sing-box' || (tun && !this.tun));
     this.serverIps = !needIps ? {} : await lookupServerIps(domainsOf([server, plan && plan.main, plan && plan.front, ...((plan && plan.members) || [])]), Boolean(this.tun));
     if (core === 'sing-box' && !custom) useServerIps(config, this.serverIps);
+    const missingLists = core === 'sing-box' && !custom ? useFileRuleSets(config, path.join(workDir('sing-box'), 'rule-sets')) : [];
     this.statsTarget = stats;
+    // An OpenVPN tunnel needs a few seconds after the core has started. Only the core's "info" lines
+    // tell when it is up: they are asked for, and shown only when the user's log level wants them.
+    const openvpn = !plan && server.protocol === 'openvpn';
+    const tooMuch = openvpn ? { warn: /\bINFO\b/, error: /\b(INFO|WARN)\b/, panic: /./ }[config.log.level] : null;
+    if (tooMuch) config.log.level = 'info';
     let mihomoFiles = null;
     if (core === 'mihomo') mihomoFiles = mihomoPrepare(config);
     const args = core === 'xray' ? ['run', '-c', 'stdin:'] : core === 'mihomo' ? mihomoFiles.args : ['run', '-c', 'stdin', '-D', workDir('sing-box')];
@@ -243,7 +261,9 @@ class CoreManager extends EventEmitter {
     const proc = new CoreProcess(core, args, core === 'mihomo' ? null : config, 'main');
     this.main = proc;
     const recent = [];
-    proc.on('line', (t) => { recent.push(t); if (recent.length > 8) recent.shift(); this.log(core, t); });
+    proc.on('line', (t) => { recent.push(t); if (recent.length > 8) recent.shift(); if (!tooMuch || !tooMuch.test(t)) this.log(core, t); });
+    const tunnel = openvpn ? tunnelUp(proc, serverAddresses(server).length) : null;
+    if (tunnel) tunnel.catch(() => {}); // the core may fail before it is waited for
     proc.on('exit', (code) => {
       if (this.main !== proc) return;
       this.main = null;
@@ -260,16 +280,25 @@ class CoreManager extends EventEmitter {
         await new Promise((r) => setTimeout(r, 1500));
         if (proc.exited) throw new Error('core exited');
       }
+      if (tunnel) {
+        this.setState({ waiting: true });
+        await tunnel;
+      }
     } catch (e) {
       if (mihomoFiles) mihomoFiles.cleanup();
+      const replaced = this.main !== proc; // disconnected, or another server chosen meanwhile
+      if (!replaced) this.main = null;
       await proc.stop();
-      this.main = null;
+      if (replaced) throw new Error('CANCELLED');
+      this.setState({ waiting: false });
+      if (/^OVPN_/.test(e.message)) throw e;
       const detail = recent.slice(-3).join(' | ');
       throw new Error(`CORE_FAILED:${detail || e.message}`);
     }
     if (mihomoFiles) mihomoFiles.cleanup();
-    this.setState({ running: true, core, serverId: server.id, error: '' });
+    this.setState({ running: true, waiting: false, core, serverId: server.id, error: '' });
     if (tun && !this.tun) await this.startTun(settings);
+    if (missingLists.length) fillRuleSets(missingLists, (url) => getThroughProxy(url, settings.httpPort), (t) => this.log('app', t)).catch(() => {});
     return this.state;
   }
 
@@ -331,7 +360,7 @@ class CoreManager extends EventEmitter {
       await p.stop();
       this.log('app', 'core stopped');
     }
-    this.setState({ running: false, core: null, serverId: null });
+    this.setState({ running: false, waiting: false, core: null, serverId: null });
   }
 
   /** Full stop: proxy core and TUN. */

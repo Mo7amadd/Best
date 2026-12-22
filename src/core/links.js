@@ -8,9 +8,11 @@ const {
   parsePort, parseHost, randomId, splitList, boolish, isIPv6, unsafeXrayJson,
 } = require('./util');
 
+const { cleanOvpn } = require('./ovpn');
+
 const MAX_LINK_LENGTH = 16384;
 
-const PROTOCOLS = ['vmess', 'vless', 'trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'hysteria', 'tuic', 'wireguard', 'anytls', 'naive', 'masque'];
+const PROTOCOLS = ['vmess', 'vless', 'trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'hysteria', 'tuic', 'wireguard', 'anytls', 'naive', 'masque', 'openvpn'];
 const NETWORKS = ['raw', 'ws', 'grpc', 'httpupgrade', 'xhttp', 'kcp', 'h2', 'quic'];
 const SS_PLUGINS = ['obfs-local', 'v2ray-plugin'];
 const SS_METHODS = [
@@ -697,9 +699,9 @@ function normalizeServer(input) {
     str('uuid', 128);
     if (!s.uuid) throw new Error('missing id');
   }
-  if (['trojan', 'shadowsocks', 'hysteria2', 'hysteria', 'tuic', 'socks', 'http', 'anytls', 'naive', 'masque'].includes(protocol)) str('password', 256);
+  if (['trojan', 'shadowsocks', 'hysteria2', 'hysteria', 'tuic', 'socks', 'http', 'anytls', 'naive', 'masque', 'openvpn'].includes(protocol)) str('password', 256);
   if (['trojan', 'shadowsocks', 'anytls'].includes(protocol) && !s.password) throw new Error('missing password');
-  if (['socks', 'http', 'naive', 'masque'].includes(protocol)) str('username', 128);
+  if (['socks', 'http', 'naive', 'masque', 'openvpn'].includes(protocol)) str('username', 128);
   if (protocol === 'vmess') { s.cipher = pick(VMESS_CIPHERS, input.cipher, 'auto'); num('alterId', 0, 65535); }
   if (protocol === 'shadowsocks') {
     s.cipher = pick(SS_METHODS, input.cipher, '');
@@ -791,6 +793,7 @@ function normalizeServer(input) {
     num('mtu', 576, 9000);
   }
   if (protocol === 'masque') normalizeMasque(s, input);
+  if (protocol === 'openvpn') s.ovpn = cleanOvpn(input.ovpn);
   // The name a pre-resolved subscription server had before it was replaced by its IP (shown, and
   // used to recognise the same server after the next update even when the IP changed).
   if (input.resolvedFrom && /^[0-9a-f.:]+$/i.test(s.address)) {
@@ -930,6 +933,7 @@ function toLink(server) {
 function serverKey(s) {
   if (s.protocol === 'custom') return 'custom|' + s.config;
   if (s.protocol === 'group') return 'group|' + s.id;
+  if (s.protocol === 'openvpn') return ['openvpn', s.resolvedFrom || s.address, s.port, s.username || '', JSON.stringify(s.ovpn)].join('|');
   // A pre-resolved server counts by its name: the same server even when its IP changed.
   return [s.protocol, s.resolvedFrom || s.address, s.port, s.uuid || s.password || s.privateKey || '', s.network || '', s.path || s.serviceName || '', s.host || '', s.tls || ''].join('|');
 }
@@ -957,6 +961,7 @@ function transportLabel(s) {
   if (s.protocol === 'group') return `${(s.members || []).length + (s.memberSub ? 1 : 0)} × ${s.strategy}`;
   if (['hysteria2', 'hysteria', 'tuic'].includes(s.protocol)) return 'QUIC';
   if (s.protocol === 'wireguard') return 'UDP';
+  if (s.protocol === 'openvpn') return s.ovpn.network.toUpperCase();
   if (s.protocol === 'naive') return s.network === 'quic' ? 'QUIC' : 'HTTPS';
   if (s.protocol === 'anytls') return 'TCP + TLS';
   if (s.protocol === 'masque') return `${s.warpPrivateKey ? 'WARP · ' : ''}${(s.alpn || []).length === 1 && s.alpn[0] === 'h2' ? 'HTTP/2' : 'HTTP/3'}`;

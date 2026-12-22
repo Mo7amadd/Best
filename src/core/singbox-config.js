@@ -8,6 +8,7 @@ const { checkSs2022Key } = require('./util');
 
 const RULESET_BASE = 'https://raw.githubusercontent.com/SagerNet';
 const { singBoxCountryRuleSets } = require('./country');
+const { openvpnEndpoint } = require('./ovpn');
 
 function tlsBlock(s) {
   if (!s.tls) return undefined;
@@ -142,6 +143,12 @@ function wireguardEndpoint(s, tag = 'proxy') {
   return { type: 'wireguard', tag, address: s.localAddress || ['10.0.0.2/32'], private_key: s.privateKey, peers: [peer], mtu: s.mtu || 1280 };
 }
 
+/** Protocols that are a sing-box endpoint, not an outbound; null for the others. */
+function singBoxEndpoint(s, tag = 'proxy') {
+  if (s.protocol === 'wireguard') return wireguardEndpoint(s, tag);
+  return s.protocol === 'openvpn' ? openvpnEndpoint(s, tag) : null;
+}
+
 function ruleSets(routing) {
   const sets = [];
   const add = (tag, repo, file) => sets.push({
@@ -224,7 +231,7 @@ function buildSingBoxConfig(server, settings, routing, { clashApi = null } = {})
       { type: 'http', tag: 'http-lan', listen: '0.0.0.0', listen_port: settings.lanHttpPort, ...(users ? { users } : {}) },
     ] : []),
   ];
-  const isWg = server.protocol === 'wireguard';
+  const endpoint = singBoxEndpoint(server);
   const local = routing.mode === 'bypass-local' ? singBoxCountryRuleSets(routing.country) : null;
   // The direct resolver from Settings (as Xray uses it); "localhost" = this computer's own DNS.
   // "local" stays the system resolver: it also finds the names of the servers and of DoH resolvers.
@@ -249,7 +256,7 @@ function buildSingBoxConfig(server, settings, routing, { clashApi = null } = {})
     },
     inbounds,
     outbounds: [
-      ...(isWg ? [] : [singBoxOutbound(server)]),
+      ...(endpoint ? [] : [singBoxOutbound(server)]),
       { type: 'direct', tag: 'direct' },
     ],
     route: {
@@ -273,7 +280,7 @@ function buildSingBoxConfig(server, settings, routing, { clashApi = null } = {})
     },
     experimental: { cache_file: { enabled: true, path: 'cache.db' } },
   };
-  if (isWg) config.endpoints = [wireguardEndpoint(server)];
+  if (endpoint) config.endpoints = [endpoint];
   if (!config.route.rule_set.length) delete config.route.rule_set;
   if (addHosts(config, settings)) {
     // Tunneled connections to these names are resolved here (with the hosts) before they are sent.
@@ -361,13 +368,14 @@ function buildTunBase(settings) {
   };
 }
 
-/** Server names (domains) the outbounds and WireGuard peers of a sing-box config connect to. */
+/** Server names (domains) the outbounds and endpoints of a sing-box config connect to. */
 function serverNames(config) {
   const isName = (a) => typeof a === 'string' && a.includes('.') && /[a-z]/i.test(a) && /^[a-z0-9.-]{1,253}$/i.test(a);
   const out = new Set();
   for (const o of [...(config.outbounds || []), ...(config.endpoints || [])]) {
     if (isName(o.server)) out.add(o.server.toLowerCase());
     for (const p of o.peers || []) if (isName(p.address)) out.add(p.address.toLowerCase());
+    for (const p of o.servers || []) if (isName(p.server)) out.add(p.server.toLowerCase());
   }
   return [...out];
 }
@@ -396,6 +404,10 @@ function useServerIps(config, ips) {
   config.dns.servers = [...servers, { type: 'hosts', tag: 'server-ips', predefined: map }];
   config.dns.rules = [{ domain: names, server: 'server-ips' }, ...(config.dns.rules || [])]; // names never overlap the user's hosts
   for (const o of config.outbounds || []) if (map[String(o.server || '').toLowerCase()]) o.domain_resolver = 'server-ips';
+  for (const e of config.endpoints || []) {
+    const hosts = (e.servers || (e.server ? [e] : [])).map((x) => String(x.server).toLowerCase()); // OpenVPN, with one or more addresses
+    if (hosts.some((x) => map[x]) && hosts.every((x) => map[x] || /^[\d.]+$|:/.test(x))) e.domain_resolver = 'server-ips';
+  }
   // WireGuard peers ignore domain_resolver; they need no name either (no TLS), so take the address.
   for (const e of config.endpoints || []) for (const p of e.peers || []) { const ip = map[String(p.address || '').toLowerCase()]; if (ip) p.address = ip.find((x) => !x.includes(':')) || ip[0]; }
   return config;
@@ -424,7 +436,8 @@ function buildSingBoxTestConfig(servers, basePort, { socks = false } = {}) {
   const rules = [];
   servers.forEach((s, i) => {
     inbounds.push({ type: socks ? 'mixed' : 'http', tag: `in-${i}`, listen: '127.0.0.1', listen_port: basePort + i });
-    if (s.protocol === 'wireguard') endpoints.push(wireguardEndpoint(s, `out-${i}`));
+    const endpoint = singBoxEndpoint(s, `out-${i}`);
+    if (endpoint) endpoints.push(endpoint);
     else outbounds.push(singBoxOutbound(s, `out-${i}`));
     rules.push({ inbound: [`in-${i}`], outbound: `out-${i}` });
   });
@@ -439,4 +452,4 @@ function buildSingBoxTestConfig(servers, basePort, { socks = false } = {}) {
   return cfg;
 }
 
-module.exports = { buildSingBoxConfig, buildTunConfig, buildSingBoxTestConfig, singBoxOutbound, wireguardEndpoint, withClashApi, serverNames, useServerIps };
+module.exports = { buildSingBoxConfig, buildTunConfig, buildSingBoxTestConfig, singBoxOutbound, singBoxEndpoint, wireguardEndpoint, withClashApi, serverNames, useServerIps };

@@ -2,7 +2,8 @@
 
 import { h, mount, icon, toast, ltr } from './dom.js';
 import { t, setLanguage, num, IS_MAC } from './i18n.js';
-import { renderServers, onTestResult, fitConnStats } from './pages/servers.js';
+import { renderServers, onTestResult, fitConnStats, importResult } from './pages/servers.js';
+import { acceptDroppedFiles } from './pages/ovpn.js';
 import { renderSubs } from './pages/subs.js';
 import { renderRouting } from './pages/routing.js';
 import { renderLogs, appendLog } from './pages/logs.js';
@@ -137,8 +138,8 @@ export function serversInGroup(group = ui.group) {
 export function showError(e) {
   const msg = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   const [code, ...rest] = msg.split(':');
-  const known = ['PORT_BUSY', 'CORE_FAILED', 'TUN_FAILED', 'NO_SERVER', 'INVALID_URL', 'INVALID_BACKUP', 'SS_BAD_KEY', 'UPDATE_START_FAILED', 'UPDATE_UAC_DECLINED', 'CHECKSUM_MISMATCH', 'UPDATE_BAD_PACKAGE'];
-  toast(known.includes(code) ? t(code, { d: rest.join(':').trim() }) : t('error', { d: msg }), 'error', 6000);
+  const known = ['PORT_BUSY', 'CORE_FAILED', 'TUN_FAILED', 'NO_SERVER', 'INVALID_URL', 'INVALID_BACKUP', 'SS_BAD_KEY', 'UPDATE_START_FAILED', 'UPDATE_UAC_DECLINED', 'CHECKSUM_MISMATCH', 'UPDATE_BAD_PACKAGE', 'FILE_NOT_CONFIG'];
+  toast(known.includes(code) || code.startsWith('OVPN_') ? t(code, { d: rest.join(':').trim() }) : t('error', { d: msg }), 'error', 6000);
 }
 
 export async function run(fn) {
@@ -326,6 +327,7 @@ async function boot() {
   applyState(state);
   api.versions().then((v) => { ui.versions = v; render(); });
   installShortcuts();
+  acceptDroppedFiles(importResult);
 
   api.on('state', applyState);
   api.on('log', (entry) => {

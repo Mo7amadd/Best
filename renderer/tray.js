@@ -47,7 +47,7 @@ function render() {
       h('span', { class: 'section-label', style: { padding: '0 4px' } }, t('fastestRightNow')),
       fastest.length ? fastest.map((s) => h('button', {
         type: 'button', class: 'tray-item',
-        onClick: async () => { busy = true; render(); try { await api.selectServer(s.id); if (!S.core.running) await api.connect(s.id); } finally { busy = false; render(); } },
+        onClick: async () => { busy = true; render(); try { if (await api.selectServer(s.id) === true && !S.core.running) await api.connect(s.id); } finally { busy = false; render(); } },
       },
       h('span', { class: `bars t${tier(s.delay)}`, 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
       h('span', { class: 'nm' }, s.remark || s.address),
@@ -67,7 +67,7 @@ function render() {
           : button(t('runAsAdmin'), { size: 'sm', disabled: busy, onClick: () => act(() => api.relaunchAdmin()) }))),
     h('div', { class: 'tray-foot' },
       button(t('openApp'), { onClick: () => api.showMain() }),
-      S.core.running || S.core.tun ? button(t('disconnect'), { variant: 'ghost', onClick: async () => { busy = true; render(); try { await api.disconnect(); } finally { busy = false; render(); } } }) : null,
+      S.core.running || S.core.waiting || S.core.tun ? button(t('disconnect'), { variant: 'ghost', onClick: async () => { busy = true; render(); try { await api.disconnect(); } finally { busy = false; render(); } } }) : null,
       button(t('quit'), { variant: 'ghost', onClick: () => api.quit() })));
 }
 
