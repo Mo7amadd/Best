@@ -38,11 +38,11 @@ const XRAY_NESTED = { vless: 'vnext', vmess: 'vnext', trojan: 'servers', shadows
 
 /**
  * Old Xray outbound form -> the flat one: settings.vnext[0] / servers[0] (and its single user)
- * become address, port, id, password… side by side, as Xray's next releases only read that.
+ * become address, port, id, password… side by side, as Xray only reads that since 26.12.22.
  * Lists with more than one server or user are left as they are (Xray refuses those anyway, with
  * its own message). With an address already at the top, the nested list was never read: dropped.
  */
-function flatXrayOutbound(o) {
+function flatXrayServer(o) {
   const list = isObj(o) && XRAY_NESTED[o.protocol];
   if (!list || !isObj(o.settings)) return o;
   const key = (obj, name) => Object.keys(obj).find((k) => k.toLowerCase() === name);
@@ -61,6 +61,27 @@ function flatXrayOutbound(o) {
   const server = Object.fromEntries(Object.entries(entry).filter(([k]) => k !== usersKey));
   return { ...o, settings: { ...rest, ...server, ...(users[0] || {}) } };
 }
+
+/** Xray 26.12.22 reads Mux of VLESS and VMess from settings.multiplex; the old "mux" stays for older cores. */
+function withMultiplex(o) {
+  if (!isObj(o) || !['vless', 'vmess'].includes(o.protocol) || !isObj(o.settings) || o.settings.multiplex !== undefined) return o;
+  if (!isObj(o.mux) || o.mux.enabled !== true) return o;
+  const tcp = o.mux.concurrency || 8; // below zero: only UDP is multiplexed
+  const udp = o.mux.xudpConcurrency || 0;
+  const multiplex = { ...(tcp > 0 ? { maxInnerConns: tcp } : {}), ...(udp > 0 ? { xudpMaxInnerConns: udp } : {}) };
+  if (!Object.keys(multiplex).length) return o;
+  if (o.mux.xudpProxyUDP443) multiplex.xudpProxyUDP443 = o.mux.xudpProxyUDP443;
+  return { ...o, settings: { ...o.settings, multiplex } };
+}
+
+/** An outbound in the older forms (nested server list, "mux") as every Xray version reads it. */
+const flatXrayOutbound = (o) => withMultiplex(flatXrayServer(o));
+
+// Xray's other names for the same two outbounds.
+const XRAY_ALIAS = { direct: 'freedom', block: 'blackhole' };
+const xrayOutbounds = (list) => list
+  .map((o) => (isObj(o) && Object.hasOwn(XRAY_ALIAS, o.protocol) ? { ...o, protocol: XRAY_ALIAS[o.protocol] } : o))
+  .filter(xrayOutboundAllowed).map(flatXrayOutbound);
 
 /**
  * Remove, at any depth, keys that make a core read or write local files or run programs
@@ -118,7 +139,7 @@ function sanitizeConfig(config, core, ownTags = []) {
       // Rules bound to inbounds Best does not create (api, reverse bridges…) are dropped.
       out.routing.rules = out.routing.rules.filter((r) => isObj(r) && asList(r.inboundTag).every((t) => ownTags.includes(t)));
     }
-    if (Array.isArray(out.outbounds)) out.outbounds = out.outbounds.filter(xrayOutboundAllowed).map(flatXrayOutbound);
+    if (Array.isArray(out.outbounds)) out.outbounds = xrayOutbounds(out.outbounds);
   } else {
     for (const k of SB_KEEP) if (src[k] !== undefined) out[k] = JSON.parse(JSON.stringify(src[k]));
     const level = isObj(src.log) && SB_LEVELS.includes(src.log.level) ? src.log.level : 'warn';
@@ -203,7 +224,10 @@ function withOwnInbounds(config, core, settings, { stats = null } = {}) {
       for (const o of cfg.outbounds) {
         if (!isObj(o) || o.protocol !== 'freedom') continue;
         const st = isObj(o.settings) ? o.settings : {};
-        o.settings = { ...st, finalRules: [require('./xray-config').LOOPBACK_FINAL_RULE, ...(Array.isArray(st.finalRules) ? st.finalRules : [])] };
+        const { LOOPBACK_FINAL_RULE: rule } = require('./xray-config');
+        o.settings = { ...st, finalRules: [rule, ...(Array.isArray(st.finalRules) ? st.finalRules : [])] };
+        // The newer name of the same list (26.12.22): when it is there, Xray does not read finalRules.
+        if (st.firewall !== undefined) o.settings.firewall = [rule, ...(Array.isArray(st.firewall) ? st.firewall : [])];
       }
     } else {
       cfg.route = isObj(cfg.route) ? cfg.route : {};
@@ -237,7 +261,7 @@ function hardenRaw(config, core) {
     for (const k of ['api', 'reverse', 'metrics', 'stats']) delete c[k];
     c.log = { loglevel: isObj(c.log) && XRAY_LEVELS.includes(c.log.loglevel) ? c.log.loglevel : 'warning' };
     if (isObj(c.policy)) delete c.policy.system;
-    if (Array.isArray(c.outbounds)) c.outbounds = c.outbounds.filter(xrayOutboundAllowed).map(flatXrayOutbound);
+    if (Array.isArray(c.outbounds)) c.outbounds = xrayOutbounds(c.outbounds);
     if (Array.isArray(c.inbounds)) c.inbounds = c.inbounds.filter((i) => isObj(i) && ['socks', 'http', 'mixed', 'dokodemo-door', 'tunnel'].includes(i.protocol));
   } else {
     for (const k of ['experimental', 'services', 'certificate']) delete c[k];

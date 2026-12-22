@@ -1,12 +1,12 @@
 'use strict';
-// Xray's next releases only read the flat outbound form (address, port and the user's fields side
+// Xray only reads (since 26.12.22) the flat outbound form (address, port and the user's fields side
 // by side): Best must build that, and turn old nested JSON configs ("vnext" / "servers") into it.
 const test = require('node:test');
 const assert = require('node:assert');
-const { buildXrayTestConfig } = require('../src/core/xray-config');
-const { normalizeServer } = require('../src/core/links');
+const { buildXrayTestConfig, proxyOutbound } = require('../src/core/xray-config');
+const { normalizeServer, parseLink } = require('../src/core/links');
 const { DEFAULT_SETTINGS } = require('../src/core/settings');
-const { flatXrayOutbound, sanitizeConfig, hardenRaw } = require('../src/core/custom');
+const { flatXrayOutbound, sanitizeConfig, hardenRaw, withOwnInbounds } = require('../src/core/custom');
 
 const ID = 'b831381d-6324-4d53-ad4f-8cda48b30811';
 
@@ -58,4 +58,26 @@ test('both ways a JSON config is run convert its outbounds', () => {
     assert.deepStrictEqual(out.outbounds[0].settings, { address: 'a.example', port: 443, id: ID, encryption: 'none' });
     assert.strictEqual(out.outbounds[1].protocol, 'freedom');
   }
+});
+
+test('Mux reaches both older and newer Xray (settings.multiplex since 26.12.22)', () => {
+  const st = { ...DEFAULT_SETTINGS, mux: true, muxConcurrency: 16 };
+  const out = (link) => proxyOutbound(parseLink(link), st);
+  const vless = out(`vless://${ID}@a.example:443?security=tls&type=ws#a`);
+  assert.deepStrictEqual([vless.mux, vless.settings.multiplex], [{ enabled: true, concurrency: 16 }, { maxInnerConns: 16 }]);
+  assert.strictEqual(out('trojan://pw@a.example:443#a').settings.multiplex, undefined);
+  assert.strictEqual(out(`vless://${ID}@a.example:443?security=tls&type=tcp&flow=xtls-rprx-vision#a`).settings.multiplex, undefined);
+  const multiplex = (mux, extra = {}) => flatXrayOutbound({ protocol: 'vless', settings: { address: 'a.example', port: 443, id: ID, ...extra }, mux }).settings.multiplex;
+  assert.deepStrictEqual(multiplex({ enabled: true }), { maxInnerConns: 8 });
+  assert.deepStrictEqual(multiplex({ enabled: true, concurrency: -1, xudpConcurrency: 16, xudpProxyUDP443: 'allow' }), { xudpMaxInnerConns: 16, xudpProxyUDP443: 'allow' });
+  assert.strictEqual(multiplex({ enabled: true, concurrency: -1, xudpConcurrency: -1 }), undefined);
+  assert.strictEqual(multiplex({ enabled: false, concurrency: 8 }), undefined);
+  assert.deepStrictEqual(multiplex({ enabled: true }, { multiplex: { maxInnerConns: 3 } }), { maxInnerConns: 3 });
+});
+
+test('JSON with the newer names: "direct" / "block" outbounds are kept, and LAN sharing still guards this computer', () => {
+  const json = { outbounds: [{ protocol: 'vless', tag: 'p', settings: { address: 'a.example', port: 443, id: ID } }, { protocol: 'direct', tag: 'd', settings: { firewall: [{ action: 'allow' }] } }, { protocol: 'block', tag: 'b' }, { protocol: 'loopback', tag: 'l' }] };
+  const cfg = withOwnInbounds(json, 'xray', { ...DEFAULT_SETTINGS, allowLan: true });
+  assert.deepStrictEqual(cfg.outbounds.map((o) => o.protocol), ['vless', 'freedom', 'blackhole', 'blackhole']);
+  for (const list of [cfg.outbounds[1].settings.firewall, cfg.outbounds[1].settings.finalRules]) assert.deepStrictEqual([list[0].action, list[0].ip[0]], ['block', '127.0.0.0/8']);
 });

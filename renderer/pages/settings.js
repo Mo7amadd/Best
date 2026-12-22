@@ -620,7 +620,7 @@ function buildPages() {
             fieldK('fragmentPackets', t('fragmentPackets'), select(['tlshello', '1-1', '1-2', '1-3', '1-5'].map((x) => ({ value: x, label: x })), st.fragmentPackets, (x) => set({ fragmentPackets: x }))),
             textField('fragmentLength', t('fragmentLength')),
             textField('fragmentInterval', t('fragmentInterval'))) : null,
-          switchRow('mux', t('mux')),
+          switchRow('mux', t('mux'), t('mux_help')),
           st.mux ? numField('muxConcurrency', t('muxConcurrency'), 1, 128) : null,
           switchRow('sbMux', t('sbMux'), t('sbMux_help')),
           st.sbMux ? h('div', { class: 'grid3' },

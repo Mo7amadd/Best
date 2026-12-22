@@ -181,7 +181,7 @@ function streamSettings(s, settings) {
 }
 
 // The flat outbound form (address, port and the user's fields side by side). Xray reads it since
-// 26.x; the nested "vnext" / "servers" lists are gone from its next releases.
+// 26.x; the nested "vnext" / "servers" lists are gone since 26.12.22.
 function outboundSettings(s) {
   switch (s.protocol) {
     case 'vmess':
@@ -222,7 +222,9 @@ function proxyOutbound(s, settings, tag = 'proxy') {
   const ss = streamSettings(s, settings);
   if (ss) ob.streamSettings = ss;
   if (settings && settings.mux && !s.flow && ['vmess', 'vless', 'trojan', 'shadowsocks'].includes(s.protocol)) {
-    ob.mux = { enabled: true, concurrency: settings.muxConcurrency || 8 };
+    const max = settings.muxConcurrency || 8;
+    ob.mux = { enabled: true, concurrency: max }; // Xray up to 26.11.9; later ones skip it
+    if (['vmess', 'vless'].includes(s.protocol)) ob.settings.multiplex = { maxInnerConns: max }; // since 26.12.22, for these two only
   }
   return ob;
 }
