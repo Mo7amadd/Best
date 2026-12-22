@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { updateOutcome, parseContent } = require('../src/core/subscription');
+const { parseLink, sameConnection } = require('../src/core/links');
 
 test('subscription update: servers are replaced only by servers', () => {
   assert.strictEqual(updateOutcome({ servers: 3 }), 'replace');
@@ -17,4 +18,11 @@ test('subscription update: servers are replaced only by servers', () => {
   const r = parseContent('vless://@1.2.3.4:443#a\ntrojan://@1.2.3.4:443#b\nvmess://not-base64!!#c');
   assert.deepStrictEqual([r.servers.length, r.errors.length], [0, 3]);
   assert.strictEqual(updateOutcome({ servers: r.servers.length, errors: r.errors.length }), 'NO_VALID_SERVERS');
+});
+
+test('subscription update: test results do not make the same server look changed', () => {
+  const link = 'trojan://pw@1.2.3.4:443?sni=a.test#name';
+  const server = parseLink(link);
+  assert.ok(sameConnection({ ...server, delay: 120, connect: 480, speed: 3, udp: 90 }, parseLink(link)));
+  assert.ok(!sameConnection(server, parseLink(link.replace('a.test', 'b.test'))));
 });

@@ -19,7 +19,7 @@ const FINGERPRINTS = ['', 'chrome', 'firefox', 'safari', 'ios', 'android', 'edge
 const STREAM = ['vmess', 'vless', 'trojan'];
 const OWN_TLS = ['hysteria2', 'hysteria', 'tuic', 'anytls', 'naive', 'masque'];
 const MASQUE_PATH = '/.well-known/masque/ip/{target}/{ipproto}/';
-const HIDDEN_KEYS = ['id', 'delay', 'speed', 'udp', 'usageUp', 'usageDown', 'subId'];
+const HIDDEN_KEYS = ['id', 'delay', 'connect', 'speed', 'udp', 'usageUp', 'usageDown', 'subId'];
 
 function blank(protocol) {
   const base = { protocol, remark: '', address: '', port: 443 };

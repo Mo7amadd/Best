@@ -935,7 +935,7 @@ function serverKey(s) {
 }
 
 // What describes a server's name, place or results, not how to connect to it.
-const NOT_CONNECTION = new Set(['id', 'subId', 'remark', 'delay', 'speed', 'udp', 'usageUp', 'usageDown']);
+const NOT_CONNECTION = new Set(['id', 'subId', 'remark', 'delay', 'connect', 'speed', 'udp', 'usageUp', 'usageDown']);
 const same = (x, y) => JSON.stringify(x === undefined ? null : x) === JSON.stringify(y === undefined ? null : y);
 /**
  * True when two servers connect in exactly the same way (every setting: SNI, Reality keys, flow,
