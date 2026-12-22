@@ -34,7 +34,7 @@ export const ui = {
 export const isBeta = (v) => /-/.test(String(v || ''));
 
 export function newTesting(kind, ids) {
-  return { kind, ids: new Set(ids), total: ids.length, done: 0, started: new Map(), live: new Map(), justDone: new Set() };
+  return { kind, ids: new Set(ids), total: ids.length, done: 0, started: new Map(), field: new Map(), live: new Map(), justDone: new Set() };
 }
 ui.testing = newTesting('', []);
 
@@ -103,7 +103,7 @@ export function paintStats() {
   set('side-up', st ? formatRate(st.upSpeed) : '—');
 }
 
-export function delayTier(ms) { return ms < 0 ? 0 : ms < 300 ? 3 : ms < 700 ? 2 : 1; }
+export function delayTier(ms) { return ms < 0 ? 0 : ms < 250 ? 3 : ms < 500 ? 2 : 1; }
 
 /**
  * Hidden address: a blurred stand-in of the same length. The real address is not in the page at
@@ -342,11 +342,14 @@ async function boot() {
   });
   api.on('test', ({ kind, running, ids }) => {
     ui.testing = running ? newTesting(kind, ids) : newTesting('', []);
+    // A full test starts over: no old UDP or speed result next to the new delay.
+    if (running && kind === 'all') for (const s of S.servers) if (ui.testing.ids.has(s.id)) { delete s.udp; delete s.speed; }
     if (!running && ui.afterTest) { const f = ui.afterTest; ui.afterTest = null; f(); }
     render();
   });
-  api.on('test-start', ({ id }) => {
+  api.on('test-start', ({ id, field }) => {
     ui.testing.started.set(id, performance.now());
+    ui.testing.field.set(id, field);
     onTestResult(id);
   });
   api.on('progress', ({ id, value }) => {
@@ -367,7 +370,8 @@ async function boot() {
   });
   api.on('test-result', (r) => {
     const s = S.servers.find((x) => x.id === r.id);
-    if (s) s[r.field] = r.value;
+    if (s) { s[r.field] = r.value; if (r.field === 'delay') s.connect = r.connect; }
+    if (!r.last) { ui.testing.started.delete(r.id); onTestResult(r.id); return; } // another measurement of it follows
     if (ui.testing.ids.delete(r.id)) ui.testing.done++;
     ui.testing.started.delete(r.id);
     ui.testing.live.delete(r.id);

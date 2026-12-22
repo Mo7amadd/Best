@@ -76,7 +76,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   testUrl: 'https://www.gstatic.com/generate_204',
   speedTestUrl: 'https://speed.cloudflare.com/__down?bytes=25000000',
   testTimeout: 6000,
-  testConcurrency: 8,
+  testConcurrency: 8, // Best for Android
+  testParallel: 32, // Windows and macOS: many servers share one test core
   testInsecure: false, // delay / speed / UDP tests of unencrypted servers at internet addresses
   proxyMode: 'off',
   lastOnMode: 'on',
@@ -195,6 +196,8 @@ function sanitizeSettings(input) {
   out.udpTestTarget = /^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]{1,253}):\d{1,5}$/.test(udpTarget) ? udpTarget : d.udpTestTarget;
   out.testTimeout = int(src.testTimeout, 1000, 30000, d.testTimeout);
   out.testConcurrency = int(src.testConcurrency, 1, 32, d.testConcurrency);
+  // Until 1.0.7 the desktop used testConcurrency: a number the user chose there is carried over.
+  out.testParallel = int(src.testParallel, 1, 64, out.testConcurrency === d.testConcurrency ? d.testParallel : out.testConcurrency);
   return out;
 }
 

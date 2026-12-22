@@ -101,7 +101,7 @@ try {
   // 3) a state update while the big list is shown (e.g. live traffic numbers every second)
   step = "3) a state update while the big list is shown (e.g. live traffic numbers every second)";
   t0 = await ev('performance.now()');
-  const upd = await ev(`best.setSettings({ testConcurrency: 9 }).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(performance.now())))))`);
+  const upd = await ev(`best.setSettings({ testParallel: 9 }).then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(performance.now())))))`);
   note('redraw after a settings change', upd - t0, 800);
 
   // 4) search: type one letter at a time, every key must stay responsive

@@ -438,7 +438,7 @@ try {
     const state = () => ev(`({ open: Boolean(document.querySelector('.menu')), arrow: document.querySelector('#routing-sel').getAttribute('aria-expanded') })`);
     const expect = async (open, step) => { const s = await state(); assert(s.open === open && s.arrow === String(open), `${step}: menu ${s.open ? 'open' : 'closed'}, arrow ${s.arrow === 'true' ? 'up' : 'down'}`); };
     await click(btn[0], btn[1]); await wait(250); await expect(true, 'opened');
-    await setSettings({ testConcurrency: 7 }); await expect(true, 'redraw while open');
+    await setSettings({ testParallel: 7 }); await expect(true, 'redraw while open');
     await click(btn[0], btn[1]); await wait(250); await expect(false, 'second click on the button');
     await click(btn[0], btn[1]); await wait(250); await expect(true, 'opened again');
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(250); await expect(false, 'Escape');
@@ -450,7 +450,7 @@ try {
     await click(btn[0], btn[1]); await wait(250);
     const away = await center('.conn-name .name'); // plain text, away from the side menu
     await click(away[0], away[1]); await wait(250); await expect(false, 'click elsewhere');
-    await setSettings({ testConcurrency: 8 });
+    await setSettings({ testParallel: 8 });
   });
 
   // ------------------------------------------------------------ side menu
@@ -635,12 +635,12 @@ try {
   await check('number box arrows: a click steps once, holding keeps counting, saved once on release', async () => {
     await ev(`[...document.querySelectorAll('aside .nav-btn')][6].click()`); await wait(400);
     await ev(`document.querySelectorAll('.set-nav .pg')[2].click()`); await wait(300);
-    await setSettings({ testConcurrency: 8 });
-    const SEL = 'input[data-keep="set-testConcurrency"]';
+    await setSettings({ testParallel: 8 });
+    const SEL = 'input[data-keep="set-testParallel"]';
     await ev(`document.querySelector(${JSON.stringify(SEL)}).scrollIntoView({ block: 'center' })`); await wait(300);
     const pos = await ev(`(() => { const box = document.querySelector(${JSON.stringify(SEL)}).closest('.num-box'); const c = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; }; return { up: c(box.querySelector('.num-step.up')), down: c(box.querySelector('.num-step.down')) }; })()`);
     await click(pos.up[0], pos.up[1]); await wait(400);
-    assert((await ev(`best.getState().then((s) => s.settings.testConcurrency)`)) === 9, 'one click did not step to 9');
+    assert((await ev(`best.getState().then((s) => s.settings.testParallel)`)) === 9, 'one click did not step to 9');
     await ev(`window.__saves = 0; window.__offSaves = best.on('state', () => window.__saves++)`);
     await move(pos.down[0], pos.down[1], 2);
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pos.down[0], y: pos.down[1], button: 'left', clickCount: 1 });
@@ -648,9 +648,9 @@ try {
     for (let t = 0; t < 40; t++) { await wait(100); if (t >= 8 && Number(await ev(`document.querySelector(${JSON.stringify(SEL)}).value`)) <= 3) break; }
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pos.down[0], y: pos.down[1], button: 'left', clickCount: 1 });
     await wait(400);
-    const v = await ev(`best.getState().then((s) => s.settings.testConcurrency)`);
+    const v = await ev(`best.getState().then((s) => s.settings.testParallel)`);
     const saves = await ev('window.__saves');
-    await ev('window.__offSaves()'); await setSettings({ testConcurrency: 8 });
+    await ev('window.__offSaves()'); await setSettings({ testParallel: 8 });
     assert(v <= 3, `holding only reached ${v}`);
     assert(saves === 1, `saved ${saves} times while holding`);
   });
@@ -667,6 +667,15 @@ try {
     await ev(`(() => { const i = document.activeElement; i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); })()`); await wait(300);
   });
 
+  await check('full test: one click measures the list; a dead server ends as failed, with no UDP or speed', async () => {
+    await ev(`best.importText('vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.3:9?security=none&type=tcp#ui-dead')`); await wait(500);
+    await ev(`window.__fullTest = new Promise((r) => { const seen = []; best.on('test', (e) => { seen.push(e.kind + (e.running ? '+' : '-')); if (!e.running) r(seen.join(' ')); }); }); 0`);
+    await click(...await center('.split-mid'));
+    assert((await ev('window.__fullTest')) === 'all+ all-', 'the test did not run and end once');
+    await wait(400);
+    const row = await ev(`(() => { const r = [...document.querySelectorAll('.srow')].find((x) => /ui-dead/.test(x.textContent)); return { failed: Boolean(r.querySelector('.delay-slot .fail')), udp: r.querySelector('.udp-slot') ? r.querySelector('.udp-slot').textContent : '—', speed: r.querySelector('.speed-slot').textContent, bar: Boolean(document.getElementById('test-progress')) }; })()`);
+    assert(row.failed && row.udp === '—' && row.speed === '—' && !row.bar, JSON.stringify(row));
+  });
   await check('language and theme switch redraw cleanly', async () => {
     const before = page.errors.length;
     for (const p of [{ language: 'en' }, { language: 'ru' }, { language: 'zh' }, { theme: 'light' }, { theme: 'midnight' }, { language: 'fa', theme: 'dark' }]) await setSettings(p);

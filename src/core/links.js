@@ -660,6 +660,7 @@ function normalizeCustom(input) {
   try { out.address = parseHost(address); } catch { /* display only */ }
   if (port >= 1 && port <= 65535) out.port = port;
   if (Number.isFinite(input.delay)) out.delay = input.delay;
+  if (Number.isFinite(input.connect)) out.connect = input.connect;
   if (Number.isFinite(input.speed)) out.speed = input.speed;
   if (Number.isFinite(input.udp)) out.udp = input.udp;
   for (const k of ['usageUp', 'usageDown']) if (Number.isFinite(input[k]) && input[k] >= 0) out[k] = input[k];
@@ -800,6 +801,7 @@ function normalizeServer(input) {
   if (/^[a-f0-9]{6,32}$/.test(input.via || '') && input.via !== s.id) s.via = input.via;
   // Keep runtime test results when re-normalizing stored servers.
   if (Number.isFinite(input.delay)) s.delay = input.delay;
+  if (Number.isFinite(input.connect)) s.connect = input.connect; // the same with connecting
   if (Number.isFinite(input.speed)) s.speed = input.speed;
   if (Number.isFinite(input.udp)) s.udp = input.udp;
   for (const k of ['usageUp', 'usageDown']) if (Number.isFinite(input[k]) && input[k] >= 0) s[k] = input[k];

@@ -545,6 +545,7 @@ textarea.input.json-area { min-height: max(420px, calc(100vh - 420px)); resize: 
 /* Live test feedback */
 .split { display: inline-flex; }
 .split .split-main { border-start-end-radius: 0; border-end-end-radius: 0; }
+.split .split-mid { border-radius: 0; border-inline-start: 0; padding: 0 9px; }
 .split .split-more { border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start: 0; padding: 0 8px; }
 .test-progress { display: flex; align-items: center; gap: 12px; margin: 0 16px 8px; padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
 html[dir="rtl"] .test-progress { padding: 8px 14px 8px 8px; }

@@ -27,7 +27,8 @@ const { davClient } = require('./webdav');
 const { CoreManager } = require('./cores');
 const { applySystemProxy } = require('./sysproxy');
 const { PacServer } = require('./pac');
-const tester = require('./tester');
+const { measureAll, pingAll } = require('./testrun');
+const { ownAddresses } = require('./tester');
 const { Updater, extInstalled, mihomoInstalled, mihomoUserOnly, setElevated, cleanupOldCores, protectedInstall, allCoreExes } = require('./updater');
 const trayI18n = require('./tray-i18n');
 const { normalizeServer, toLink, serverKey, sameConnection, transportLabel, customInboundPorts, parseLink } = require('../src/core/links');
@@ -42,7 +43,6 @@ const { pickCore } = require('../src/core/group');
 const { parseHosts } = require('../src/core/dns');
 const preresolve = require('../src/core/preresolve');
 const { canMihomo } = require('../src/core/mihomo-config');
-const { xrayTestConfig } = require('../src/core/custom');
 const { cleanText, randomId, checkSs2022Key } = require('../src/core/util');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
@@ -288,7 +288,7 @@ function publicServer(s) {
     subId: s.subId || '', network: s.network || '', tls: s.tls || '', transport: transportLabel(s),
     core: coreOf(s),
     via: s.via || '', members: s.protocol === 'group' ? s.members : undefined, memberSub: s.memberSub, strategy: s.strategy,
-    delay: s.delay, speed: s.speed, udp: s.udp, usageUp: s.usageUp, usageDown: s.usageDown, plain: isUnencrypted(s), insecure: isInsecure(s),
+    delay: s.delay, connect: s.connect, speed: s.speed, udp: s.udp, usageUp: s.usageUp, usageDown: s.usageDown, plain: isUnencrypted(s), insecure: isInsecure(s),
   };
 }
 
@@ -767,29 +767,20 @@ async function scanScreenQr() {
 
 // ------------------------------------------------------------------ tests
 
-function freeBasePort(count) {
-  const tryOne = (base) => new Promise((resolve) => {
-    const srv = net.createServer();
-    srv.once('error', () => resolve(false));
-    srv.listen(base, '127.0.0.1', () => srv.close(() => resolve(true)));
-  });
-  return (async () => {
-    for (let i = 0; i < 20; i++) {
-      const base = 41000 + Math.floor(Math.random() * (60000 - 41000 - count));
-      if (await tryOne(base) && await tryOne(base + count - 1)) return base;
-    }
-    throw new Error('no free ports');
-  })();
-}
+const TEST_KINDS = ['tcping', 'real', 'speed', 'udp', 'all'];
+const TEST_NAME = { tcping: 'TCP ping', real: 'real delay', speed: 'speed', udp: 'UDP', all: 'full' };
+const FIELD_NAME = { delay: 'delay', udp: 'UDP', speed: 'speed' };
+const TEST_FIELDS = { speed: ['speed'], udp: ['udp'], all: ['delay', 'udp', 'speed'] }; // others: delay
 
+/** kind 'all': delay and UDP of every server, then the speed of the working ones, the quickest first. */
 async function runTests(ids, kind) {
   if (testRun) testRun.cancelled = true;
   const run = { cancelled: false };
   testRun = run;
-  let list = servers.filter((s) => ids.includes(s.id) && s.protocol !== 'group'); // a group is tested through its members
-  const field = kind === 'speed' ? 'speed' : kind === 'udp' ? 'udp' : 'delay';
-  const socks = kind === 'udp'; // UDP needs SOCKS inbounds (UDP ASSOCIATE)
-  for (const s of list) delete s[field];
+  const wanted = new Set(ids);
+  let list = servers.filter((s) => wanted.has(s.id) && s.protocol !== 'group'); // a group is tested through its members
+  const fields = TEST_FIELDS[kind] || ['delay'];
+  for (const s of list) for (const f of [...fields, ...(fields.includes('delay') ? ['connect'] : [])]) delete s[f];
   // A delay / speed / UDP test of an unencrypted server at an internet address sends its password
   // or id across the internet in the clear: left out unless the user allows it (a TCP ping sends
   // nothing). The server in use is tested anyway: it carries that traffic already.
@@ -802,112 +793,73 @@ async function runTests(ids, kind) {
   }
   send('test', { kind, running: true, ids: list.map((s) => s.id) });
   // The log: what is tested and how, each server's result (with the reason of a failure) and a summary.
-  const KIND_NAME = { tcping: 'TCP ping', real: 'real delay', speed: 'speed', udp: 'UDP' };
-  const target = kind === 'tcping' ? 'the server address' : kind === 'speed' ? settings.speedTestUrl : kind === 'udp' ? settings.udpTestTarget : settings.testUrl;
+  const how = {
+    tcping: () => 'the server address',
+    real: () => `${settings.testUrl}, timeout ${settings.testTimeout} ms, ${settings.testParallel} at a time`,
+    udp: () => `${settings.udpTestTarget}, timeout ${settings.testTimeout} ms, ${settings.testParallel} at a time`,
+    speed: () => `${settings.speedTestUrl}, up to 5 s each, one at a time`,
+  };
   const t0 = Date.now();
-  const why = new Map(); // server id → reason of its failure
+  const why = new Map(); // `field server id` → reason of its failure
   const coreName = (s) => (s.protocol === 'custom' ? `${s.core || 'xray'}, full config` : coreOf(s));
   const nameOf = (s) => `${(s.remark || s.address || s.protocol).slice(0, 60)} (${s.protocol}, ${coreName(s)})`;
-  const unit = (v) => (kind === 'speed' ? `${v} MB/s` : `${v} ms`);
-  cores.log('app', `test ${KIND_NAME[kind] || kind}: ${list.length} server(s) — ${target}${kind === 'speed' ? ', 8 s each, one at a time' : `, timeout ${settings.testTimeout} ms`}${kind === 'real' || kind === 'udp' ? `, ${settings.testConcurrency} at a time` : ''}`);
-  const report = (s, value, reason = '') => {
-    s[field] = value;
-    send('test-result', { id: s.id, field, value });
-    if (value >= 0) cores.log('app', `test ${nameOf(s)}: ${unit(value)}`);
-    else {
-      const r = reason || why.get(s.id) || 'failed';
-      why.set(s.id, r);
-      cores.log('app', `[Warning] test ${nameOf(s)}: failed — ${r}`);
-    }
+  const unit = (f, v) => (f === 'speed' ? `${v} MB/s` : `${v} ms`);
+  cores.log('app', `test ${TEST_NAME[kind]}: ${list.length} server(s) — ${kind === 'all' ? [how.real(), how.udp(), how.speed()].join('; ') : how[kind]()}`);
+  const on = {
+    started: (s, field) => { if (testRun === run) send('test-start', { id: s.id, field }); },
+    speed: (s, value) => { if (testRun === run) send('test-progress', { id: s.id, field: 'speed', value }); },
+    result: (s, field, value, { reason = '', connect, last = true } = {}) => {
+      s[field] = value;
+      if (connect) s.connect = connect;
+      if (testRun === run) send('test-result', { id: s.id, field, value, connect, last });
+      const what = kind === 'all' ? ` ${FIELD_NAME[field]}` : '';
+      if (value >= 0) cores.log('app', `test ${nameOf(s)}:${what} ${unit(field, value)}${connect ? ` (${connect} ms with connecting)` : ''}`);
+      else {
+        why.set(`${field} ${s.id}`, reason || 'failed');
+        cores.log('app', `[Warning] test ${nameOf(s)}:${what} failed — ${reason || 'failed'}`);
+      }
+    },
   };
-  const started = (s) => send('test-start', { id: s.id, kind });
-  const progress = (s) => (bytes, secs) => { if (secs > 0) send('test-progress', { id: s.id, field: 'speed', value: Math.round((bytes / secs / 1e6) * 100) / 100 }); };
-  // Each measure notes why it failed (tester's `why`), for report() above.
-  const noted = (s) => { const w = { reason: '' }; return [w, (v) => { if (v < 0 && w.reason) why.set(s.id, w.reason); return v; }]; };
-  const delayOf = async (s, port) => { started(s); const [w, done] = noted(s); return done(await tester.realDelay(port, settings.testUrl, settings.testTimeout, w)); };
-  const speedOf = async (s, port) => { started(s); const [w, done] = noted(s); return done(await tester.speedTest(port, settings.speedTestUrl, 8, progress(s), w)); };
-  const udpOf = async (s, port) => { started(s); const [w, done] = noted(s); return done(await tester.udpDelay(port, settings.udpTestTarget, settings.testTimeout, w)); };
-  const pingOf = async (s) => { const [w, done] = noted(s); return s.address && s.port ? done(await tester.tcping(s.address, s.port, settings.testTimeout, w)) : (why.set(s.id, 'no address'), -1); };
-  const measure = (s, port) => (kind === 'speed' ? speedOf(s, port) : kind === 'udp' ? udpOf(s, port) : delayOf(s, port));
+  // With TUN on, or the cores bound to an adapter of their own, a plain connection from here takes another way than theirs.
+  const locals = cores.tun || settings.bindInterface || settings.sendThrough ? ownAddresses() : null;
+  const ctx = { settings, cores, coreOf, withDefaults, nameOf, locals, log: (t) => cores.log('app', t) };
 
   try {
-    if (kind === 'tcping') {
-      await tester.pool(list, 16, async (s) => { started(s); report(s, await pingOf(s)); }, () => run.cancelled);
-    } else {
-      const groups = { xray: [], 'sing-box': [], mihomo: [] };
-      const customs = [];
-      for (const s of list) {
-        if (s.protocol === 'custom') { customs.push(s); continue; }
-        // A server whose config cannot be built (e.g. a bad Shadowsocks 2022 key) would stop the
-        // whole batch core from starting: fail it on its own and keep it out of the batch.
-        try { checkSs2022Key(s); } catch (e) { report(s, -1, `config: ${cleanText(e.message, 120)}`); continue; }
-        groups[coreOf(s)].push(s);
-      }
-      // Full JSON configs (custom / JSON subscriptions): each runs in its own test core with a
-      // single local HTTP inbound. sing-box configs fall back to a TCP ping of their server.
-      await tester.pool(customs, 4, async (s) => {
-        if (s.core !== 'xray') {
-          if (kind === 'udp') { cores.log('app', `test ${nameOf(s)}: skipped — UDP cannot be measured for a full sing-box config`); return; }
-          cores.log('app', `test ${nameOf(s)}: a full sing-box config is measured with a TCP ping of its server`);
-          started(s); report(s, await pingOf(s)); return;
-        }
-        try {
-          const port = await freeBasePort(1);
-          const h = await cores.startRawTest(xrayTestConfig(JSON.parse(s.config), port, { socks }), 'xray', port);
-          try { report(s, await measure(s, port)); } finally { await h.stop(); }
-        } catch (e) { report(s, -1, `test core: ${cleanText(e.message, 160)}`); }
-      }, () => run.cancelled);
-      for (const kindCore of ['xray', 'sing-box', 'mihomo']) {
-        const all = groups[kindCore];
-        for (let i = 0; i < all.length && !run.cancelled; i += 64) {
-          const chunk = all.slice(i, i + 64);
-          let handle;
-          try {
-            const base = await freeBasePort(chunk.length * 2);
-            handle = await cores.startTestCore(chunk.map(withDefaults), settings, kindCore, base, { socks });
-          } catch (e) {
-            cores.log('app', `[Warning] test core (${kindCore}, ${chunk.length} servers) did not start: ${cleanText(e.message, 300)}; testing them one by one`);
-            // One bad server can break the whole batch: fall back to testing one by one.
-            for (const s of chunk) {
-              if (run.cancelled) break;
-              try {
-                const base = await freeBasePort(2);
-                const h = await cores.startTestCore([withDefaults(s)], settings, kindCore, base, { socks });
-                const v = await measure(s, h.ports[0]);
-                await h.stop();
-                report(s, v);
-              } catch (e2) { report(s, -1, `test core: ${cleanText(e2.message, 160)}`); }
-            }
-            continue;
-          }
-          try {
-            if (kind === 'speed') {
-              for (let j = 0; j < chunk.length && !run.cancelled; j++) report(chunk[j], await speedOf(chunk[j], handle.ports[j]));
-            } else {
-              await tester.pool(chunk.map((s, j) => [s, j]), settings.testConcurrency,
-                async ([s, j]) => report(s, await measure(s, handle.ports[j])), () => run.cancelled);
-            }
-          } finally {
-            await handle.stop();
-          }
+    if (kind === 'tcping') await pingAll(ctx, run, list, on);
+    else {
+      // A server whose config cannot be built (e.g. a bad Shadowsocks 2022 key) would stop its whole
+      // test core from starting: fail it on its own and keep it out.
+      const good = list.filter((s) => {
+        try { checkSs2022Key(s); return true; } catch (e) { on.result(s, fields[0], -1, { reason: `config: ${cleanText(e.message, 120)}` }); return false; }
+      });
+      await measureAll(ctx, run, good, kind, on);
+      if (kind === 'all' && !run.cancelled) {
+        const works = good.filter((s) => s.delay >= 0 && !(s.protocol === 'custom' && s.core !== 'xray')).sort((x, y) => x.delay - y.delay);
+        if (works.length) {
+          send('test', { kind: 'speed', running: true, ids: works.map((s) => s.id) });
+          await measureAll(ctx, run, works, 'speed', on);
         }
       }
     }
   } finally {
     // Summary: how many worked, the best and the middle result, the reasons of the failures.
-    const done = list.filter((s) => typeof s[field] === 'number');
-    const ok = done.filter((s) => s[field] >= 0).sort((a, b) => (kind === 'speed' ? b[field] - a[field] : a[field] - b[field]));
-    const failed = done.length - ok.length;
-    const reasons = {};
-    for (const s of done) if (s[field] < 0) { const r = why.get(s.id) || 'failed'; reasons[r] = (reasons[r] || 0) + 1; }
-    const top = Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, n]) => `${r} ×${n}`).join(', ');
-    cores.log('app', `test ${KIND_NAME[kind] || kind} ${run.cancelled ? 'stopped' : 'finished'} in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${ok.length} working, ${failed} failed` +
-      `${list.length - done.length ? `, ${list.length - done.length} not tested` : ''}` +
-      `${ok.length ? `; best ${unit(ok[0][field])} (${(ok[0].remark || ok[0].address || '').slice(0, 60)}), middle ${unit(ok[Math.floor((ok.length - 1) / 2)][field])}` : ''}` +
-      `${top ? `; failures: ${top}` : ''}`);
-    if (testRun === run) testRun = null;
+    const parts = fields.map((f) => {
+      const done = list.filter((s) => typeof s[f] === 'number');
+      const ok = done.filter((s) => s[f] >= 0).sort((a, b) => (f === 'speed' ? b[f] - a[f] : a[f] - b[f]));
+      const reasons = {};
+      for (const s of done) if (s[f] < 0) { const r = why.get(`${f} ${s.id}`) || 'failed'; reasons[r] = (reasons[r] || 0) + 1; }
+      const top = Object.entries(reasons).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, n]) => `${r} ×${n}`).join(', ');
+      return `${fields.length > 1 ? `${FIELD_NAME[f]}: ` : ''}${ok.length} working, ${done.length - ok.length} failed` +
+        `${list.length - done.length ? `, ${list.length - done.length} not tested` : ''}` +
+        `${ok.length ? `; best ${unit(f, ok[0][f])} (${(ok[0].remark || ok[0].address || '').slice(0, 60)}), middle ${unit(f, ok[Math.floor((ok.length - 1) / 2)][f])}` : ''}` +
+        `${top ? `; failures: ${top}` : ''}`;
+    });
+    cores.log('app', `test ${TEST_NAME[kind]} ${run.cancelled ? 'stopped' : 'finished'} in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${parts.join(' | ')}`);
+    // A newer test has taken over: its start was announced already, so this one ends silently.
+    const latest = testRun === run;
+    if (latest) testRun = null;
     saveServers();
-    send('test', { kind, running: false });
+    if (latest) send('test', { kind, running: false });
     broadcast();
   }
 }
@@ -1174,7 +1126,7 @@ async function updateSub(sub) {
     const prev = old.get(serverKey(s));
     if (!prev) return s;
     const kept = { ...s, id: prev.id, usageUp: prev.usageUp, usageDown: prev.usageDown };
-    return sameConnection(prev, s) ? { ...kept, delay: prev.delay, speed: prev.speed, udp: prev.udp } : kept;
+    return sameConnection(prev, s) ? { ...kept, delay: prev.delay, connect: prev.connect, speed: prev.speed, udp: prev.udp } : kept;
   });
   const firstIdx = servers.findIndex((s) => s.subId === sub.id);
   const others = servers.filter((s) => s.subId !== sub.id);
@@ -1836,10 +1788,10 @@ function registerIpc() {
     if (fs.statSync(r.filePaths[0]).size > 512 * 1024) throw new Error('file too large');
     return fs.readFileSync(r.filePaths[0], 'utf8');
   });
-  handle('server:clearResults', () => { for (const s of servers) { delete s.delay; delete s.speed; delete s.udp; } saveServers(); broadcast(); return true; });
+  handle('server:clearResults', () => { for (const s of servers) { delete s.delay; delete s.connect; delete s.speed; delete s.udp; } saveServers(); broadcast(); return true; });
 
   handle('test:run', (list, kind) => {
-    if (!['tcping', 'real', 'speed', 'udp'].includes(kind)) return false;
+    if (!TEST_KINDS.includes(kind)) return false;
     runTests(ids(list), kind).catch((e) => cores.log('app', `test error: ${e.message}`));
     return true;
   });

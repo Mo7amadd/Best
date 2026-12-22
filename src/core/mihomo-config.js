@@ -193,7 +193,7 @@ function buildMihomoTestConfig(servers, basePort, { socks = false } = {}) {
     'log-level': 'error', mode: 'rule', 'allow-lan': false, 'bind-address': '127.0.0.1', 'geodata-mode': true, 'geo-auto-update': false,
     profile: { 'store-selected': false },
     proxies: servers.map((s, i) => mihomoProxy(s, `p-${i}`)),
-    listeners: servers.map((s, i) => ({ name: `in-${i}`, type: socks ? 'socks' : 'http', port: basePort + i, listen: '127.0.0.1', proxy: `p-${i}`, ...(socks ? { udp: true } : {}) })),
+    listeners: servers.map((s, i) => ({ name: `in-${i}`, type: socks ? 'mixed' : 'http', port: basePort + i, listen: '127.0.0.1', proxy: `p-${i}`, ...(socks ? { udp: true } : {}) })),
     rules: ['MATCH,DIRECT'],
   };
 }

@@ -573,7 +573,7 @@ function buildPages() {
         card(null,
           h('div', { class: 'grid2' },
             numField('testTimeout', t('testTimeout'), 1000, 30000),
-            numField('testConcurrency', t('testConcurrency'), 1, 32)),
+            numField('testParallel', t('testConcurrency'), 1, 64)),
           switchRow('testInsecure', t('testInsecure'), t('testInsecure_d')),
           adv('tests', t('adv_tests'),
             textField('testUrl', t('testUrl')),

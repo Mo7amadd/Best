@@ -423,7 +423,7 @@ function buildSingBoxTestConfig(servers, basePort, { socks = false } = {}) {
   const endpoints = [];
   const rules = [];
   servers.forEach((s, i) => {
-    inbounds.push({ type: socks ? 'socks' : 'http', tag: `in-${i}`, listen: '127.0.0.1', listen_port: basePort + i });
+    inbounds.push({ type: socks ? 'mixed' : 'http', tag: `in-${i}`, listen: '127.0.0.1', listen_port: basePort + i });
     if (s.protocol === 'wireguard') endpoints.push(wireguardEndpoint(s, `out-${i}`));
     else outbounds.push(singBoxOutbound(s, `out-${i}`));
     rules.push({ inbound: [`in-${i}`], outbound: `out-${i}` });

@@ -21,7 +21,7 @@ async function act(fn) {
   try { await fn(); } finally { busy = false; render(); }
 }
 
-function tier(ms) { return ms < 300 ? 3 : ms < 700 ? 2 : 1; }
+function tier(ms) { return ms < 250 ? 3 : ms < 500 ? 2 : 1; }
 
 function render() {
   if (!S) return;

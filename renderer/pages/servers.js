@@ -178,30 +178,36 @@ function liveCell(s, cls) {
     h('span', { class: 'live-ms delay-ms', dataset: { liveId: s.id } }, `${num(Math.round(performance.now() - t0))} ${t('ms')}`));
 }
 
-const delayKinds = ['real', 'tcping'];
+/** Which column a running test is filling for this server ('' = none). */
+function liveField(id) {
+  const T = ui.testing;
+  if (!T.ids.has(id)) return '';
+  if (T.kind === 'speed' || T.kind === 'udp') return T.kind;
+  return T.kind === 'all' ? T.field.get(id) || 'delay' : 'delay';
+}
 /** The UDP column appears once any server has a UDP result (or a UDP test is running). */
-const showUdp = () => ui.testing.kind === 'udp' || S.servers.some((s) => s.udp !== undefined);
+const showUdp = () => ['udp', 'all'].includes(ui.testing.kind) || S.servers.some((s) => s.udp !== undefined);
 
 function delayCell(s) {
-  if (ui.testing.ids.has(s.id) && delayKinds.includes(ui.testing.kind)) return liveCell(s, 'cell-delay');
+  if (liveField(s.id) === 'delay') return liveCell(s, 'cell-delay');
   if (s.delay === undefined) return h('span', { class: 'cell-delay dim' }, '—');
   if (s.delay < 0) return h('span', { class: 'cell-delay' }, h('span', { class: 'bars' }, h('span'), h('span'), h('span')), h('span', { class: 'fail' }, t('failed')));
   const tier = delayTier(s.delay);
-  return h('span', { class: `cell-delay ${ui.testing.justDone.has(s.id) ? 'pop' : ''}` },
+  return h('span', { class: `cell-delay ${ui.testing.justDone.has(s.id) ? 'pop' : ''}`, title: s.connect > 0 ? t('delay_connect', { n: num(s.connect) }) : null },
     h('span', { class: `bars t${tier}`, 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
     h('span', { class: 'delay-ms' }, `${num(s.delay)} ${t('ms')}`),
     h('span', { class: 'delay-label' }, tier === 3 ? t('fast') : tier === 2 ? t('fair') : t('slow')));
 }
 
 function udpCell(s) {
-  if (ui.testing.ids.has(s.id) && ui.testing.kind === 'udp') return liveCell(s, 'cell-udp');
+  if (liveField(s.id) === 'udp') return liveCell(s, 'cell-udp');
   if (s.udp === undefined) return h('span', { class: 'cell-udp dim' }, '—');
   if (s.udp < 0) return h('span', { class: 'cell-udp fail', title: t('udp_failed') }, t('udp_no'));
   return h('span', { class: `cell-udp delay-ms ${ui.testing.justDone.has(s.id) ? 'pop' : ''}` }, `${num(s.udp)} ${t('ms')}`);
 }
 
 function speedCell(s) {
-  if (ui.testing.ids.has(s.id) && ui.testing.kind === 'speed') return liveCell(s, 'cell-speed');
+  if (liveField(s.id) === 'speed') return liveCell(s, 'cell-speed');
   if (s.speed === undefined) return h('span', { class: 'cell-speed dim' }, '—');
   if (s.speed < 0) return h('span', { class: 'fail' }, t('failed'));
   return h('span', { class: `cell-speed ${ui.testing.justDone.has(s.id) ? 'pop' : ''}` }, `${num(s.speed)} ${t('mbps')}`);
@@ -375,7 +381,7 @@ function testProgress() {
   const pct = T.total ? Math.round((T.done / T.total) * 100) : 0;
   return h('div', { class: 'test-progress', id: 'test-progress', role: 'status' },
     h('span', { class: 'spinner' }),
-    h('span', { class: 'tp-label' }, t(T.kind === 'speed' ? 'test_speed' : T.kind === 'tcping' ? 'test_tcping' : T.kind === 'udp' ? 'test_udp' : 'test_real')),
+    h('span', { class: 'tp-label' }, t(T.kind === 'all' ? 'test_all' : T.kind === 'speed' ? 'test_speed' : T.kind === 'tcping' ? 'test_tcping' : T.kind === 'udp' ? 'test_udp' : 'test_real')),
     h('span', { class: 'tp-count', id: 'tp-count' }, t('tp_count', { done: num(T.done), total: num(T.total) })),
     h('span', { class: 'tp-bar' }, h('span', { id: 'tp-fill', style: { width: `${pct}%` } })),
     button(t('test_cancel'), { size: 'sm', variant: 'ghost', icon: 'pause', onClick: () => api.cancelTest() }));
@@ -408,14 +414,14 @@ export function onTestResult(id) {
   // While a server is still running only the number changes: rebuilding the cell would restart
   // the spinner animation on every progress tick.
   const T = ui.testing;
-  const running = T.ids.has(id) && T.started.has(id);
+  const now = T.started.has(id) ? liveField(id) : '';
   const d = el.querySelector('.delay-slot');
-  if (d && !(running && delayKinds.includes(T.kind) && d.querySelector('.live-ms'))) mount(d, delayCell(s));
+  if (d && !(now === 'delay' && d.querySelector('.live-ms'))) mount(d, delayCell(s));
   const u = el.querySelector('.udp-slot');
-  if (u && !(running && T.kind === 'udp' && u.querySelector('.live-ms'))) mount(u, udpCell(s));
+  if (u && !(now === 'udp' && u.querySelector('.live-ms'))) mount(u, udpCell(s));
   const sp = el.querySelector('.speed-slot');
   const liveVal = sp && sp.querySelector('.live-val');
-  if (running && T.kind === 'speed' && liveVal) {
+  if (now === 'speed' && liveVal) {
     const v = T.live.get(id);
     liveVal.textContent = v === undefined ? '…' : `${num(v)} ${t('mbps')}`;
   } else if (sp) {
@@ -492,6 +498,7 @@ function rowMenu(at, s) {
     !noLink && { label: t('m_copyLink'), icon: 'copy', onClick: async () => { const n = await run(() => api.copyLinks(ids)); toast(t('t_linksCopied', { n: num(n || 0) }), 'success'); } },
     !many && { label: t('m_duplicate'), icon: 'copy', onClick: () => run(() => api.duplicateServer(s.id)) },
     'sep',
+    { label: t('test_all'), icon: 'checklist', onClick: () => startTest(ids, 'all') },
     { label: t('m_testReal'), icon: 'bolt', onClick: () => startTest(ids, 'real') },
     { label: t('m_testSpeed'), icon: 'gauge', onClick: () => startTest(ids, 'speed') },
     { label: t('m_testUdp'), icon: 'globe', onClick: () => startTest(ids, 'udp') },
@@ -579,6 +586,8 @@ function testMenu(anchor) {
   const ids = (ui.selected.size ? selectedIds() : sortedList().map((s) => s.id));
   const testing = ui.testing.kind;
   showMenu(anchor, [
+    { label: t('test_all'), icon: 'checklist', onClick: () => startTest(ids, 'all') },
+    'sep',
     { label: t('test_real'), icon: 'bolt', onClick: () => startTest(ids, 'real') },
     { label: t('test_tcping'), icon: 'link', onClick: () => startTest(ids, 'tcping') },
     { label: t('test_speed'), icon: 'gauge', onClick: () => startTest(ids, 'speed') },
@@ -708,6 +717,7 @@ function serversCard() {
       button(t('add'), { icon: 'plus', onClick: (e) => addMenu(e.currentTarget) }),
       h('div', { class: 'split' },
         h('button', { type: 'button', class: 'btn split-main', disabled: testing, title: IS_MAC ? '⌘R' : 'Ctrl+R', onClick: () => serverActions.test('real') }, icon('bolt', 16), h('span', null, t('test_real'))),
+        h('button', { type: 'button', class: 'btn split-mid', 'aria-label': t('test_all'), title: `${t('test_all')}: ${t('test_all_d')}`, disabled: testing, onClick: () => serverActions.test('all') }, icon('checklist', 16)),
         h('button', { type: 'button', class: 'btn split-more', 'aria-label': t('test_more'), title: t('test_more'), onClick: (e) => testMenu(e.currentTarget) }, icon('chevron', 16, 2.2))),
       h('button', { type: 'button', class: 'btn', 'data-keep': 'update-btn', disabled: !S.subs.length, onClick: updateGroup }, icon('refresh', 16), h('span', null, t('update'))),
       button(t('useFastest'), { variant: 'primary', icon: 'bolt', onClick: useFastest, disabled: testing })));
