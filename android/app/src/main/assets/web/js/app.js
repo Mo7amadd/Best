@@ -918,11 +918,11 @@ function connCard() {
   const p = S.vpn.phase;
   const on = p === 'connected';
   const busy = p === 'connecting' || p === 'stopping';
-  const server = selectedServer();
+  const server = selectedServer() || visibleServers()[0]; // the one the button connects
   const status = p === 'connecting' ? t('connecting') : p === 'stopping' ? t('disconnecting') : on ? t('connected') : t('notConnected');
-  const name = on || busy ? (S.vpn.name || nameOf(server)) : (server ? nameOf(server) : t('noConfigs'));
+  const name = on || busy ? (S.vpn.name || nameOf(server)) : (server ? nameOf(server) : t(S.servers.length ? 'selectFirst' : 'noConfigs'));
   const exit = on && S.exit ? ` · ${t('exitAt', { ip: S.exit.ip, cc: S.exit.cc })}` : '';
-  const detail = on ? `${clock(Date.now() - S.vpnSince)}${exit}` : server ? subOf(server) : t('noConfigsHint');
+  const detail = on ? `${clock(Date.now() - S.vpnSince)}${exit}` : server ? subOf(server) : (S.servers.length ? '' : t('noConfigsHint'));
   const [down, downU] = rate(S.traffic.down);
   const [up, upU] = rate(S.traffic.up);
   return glass('section', 'conn', null,
