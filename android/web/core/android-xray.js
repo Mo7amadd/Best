@@ -107,8 +107,26 @@ function androidize(config, settings) {
   config.routing.rules.unshift(...first);
   if (settings.fakeDns) withFakeDns(config);
   if (settings.preferIpv6 && settings.tunIpv6) preferV6(config);
+  dropDeadLinks(config);
   withStats(config);
   return config;
+}
+
+/**
+ * gRPC, XHTTP and Mux carry every request over one connection. When it dies silently (a mobile
+ * network forgets an idle connection), Android keeps resending on it for about 15 minutes and nothing
+ * opens. With this limit it is closed after 15 s without an answer from the server, and the next
+ * request opens a new one. It is a timer of the phone only: nothing extra is sent.
+ */
+const DEAD_LINK_MS = 15000;
+function dropDeadLinks(config) {
+  const outs = config.outbounds || [];
+  const shared = (o) => ['grpc', 'xhttp'].includes((o.streamSettings || {}).network) || Boolean(o.mux && o.mux.enabled);
+  const limit = (o) => { o.streamSettings = { ...(o.streamSettings || {}), sockopt: { ...((o.streamSettings || {}).sockopt || {}), tcpUserTimeout: DEAD_LINK_MS } }; };
+  const found = outs.filter(shared);
+  found.forEach(limit);
+  // Servers without TLS are dialed by the local forwarder.
+  if (found.length) outs.filter((o) => String(o.tag || '').startsWith('loop-out')).forEach(limit);
 }
 
 /**
@@ -119,6 +137,7 @@ function proxyize(config, settings) {
   const keep = (i) => /^(socks|http)-in$/.test(String(i.tag || '')) || String(i.tag || '').startsWith('loop-in') || (settings.allowLan && /-lan$/.test(String(i.tag || '')));
   config.inbounds = (config.inbounds || []).filter(keep);
   if (settings.preferIpv6 && settings.tunIpv6) preferV6(config);
+  dropDeadLinks(config);
   withStats(config);
   return config;
 }
