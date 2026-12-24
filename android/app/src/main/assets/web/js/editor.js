@@ -109,6 +109,7 @@ export function createEditor(ctx) {
       const warp = o.__warp === undefined ? Boolean(o.warpPrivateKey) : o.__warp;
       for (const k of warp ? ['username', 'password'] : ['warpPrivateKey', 'warpPublicKey', 'warpAddress']) delete o[k];
     }
+    if (o.protocol === 'openvpn' && o.username) o.ovpn = { ...o.ovpn, login: true };
     delete o.__warp;
     return o;
   }
@@ -189,8 +190,8 @@ export function createEditor(ctx) {
       if (p === 'vmess') auth.push(h('div', { class: 'two' }, select('cipher', t('f_cipher'), VMESS_CIPHERS), text('alterId', t('f_alterId'), { number: true })));
       if (p === 'vless') auth.push(select('flow', t('f_flow'), ['', 'xtls-rprx-vision', 'xtls-rprx-vision-udp443']), text('encryption', t('f_encryption')));
       if (p === 'shadowsocks') auth.push(select('cipher', t('f_cipher'), SS_METHODS));
-      if (['socks', 'http', 'naive'].includes(p)) auth.push(text('username', t('f_username')));
-      if (['trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'tuic', 'anytls', 'naive'].includes(p)) auth.push(text('password', t('f_password')));
+      if (['socks', 'http', 'naive', 'openvpn'].includes(p)) auth.push(text('username', t('f_username')));
+      if (['trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'tuic', 'anytls', 'naive', 'openvpn'].includes(p)) auth.push(text('password', t('f_password')));
       if (p === 'hysteria2') {
         auth.push(select('obfs', t('f_obfs'), [['', t('f_none')], ['salamander', 'salamander']]));
         if (d.obfs) auth.push(text('obfsPassword', t('f_obfsPassword')));
@@ -279,7 +280,7 @@ export function createEditor(ctx) {
     if (p !== 'custom' && p !== 'group') {
       try { link = Core.links.toLink(Core.links.normalizeServer({ ...outgoing(d), id: e.id || undefined })); } catch { link = ''; }
     }
-    if (p !== 'group') {
+    if (p !== 'group' && p !== 'openvpn') { // an OpenVPN server has no link
       body.push(...section(t('ed_link'),
         h('div', { class: 'field' },
           h('textarea', { class: 'ltr', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', 'data-key': 'f-link', placeholder: link || 'vless://…', value: e.link || '', onInput: (ev) => { e.link = ev.target.value; } }),

@@ -19,6 +19,7 @@ const G = require('../../../src/core/group');
 const { parseHosts } = require('../../../src/core/dns');
 const { effectiveRouting } = require('../../../src/core/routing');
 const { flatXrayOutbound } = require('../../../src/core/custom');
+const { serverAddresses } = require('../../../src/core/ovpn');
 
 const TUN_TAG = 'tun-in';
 
@@ -250,7 +251,7 @@ function planFor(server, settings, ctx = {}) {
   if (viaId && viaId !== server.id && !front) throw new AndroidConfigError('CHAIN_FRONT_MISSING');
   if (front && (front.protocol === 'group' || front.protocol === 'custom')) throw new AndroidConfigError('CHAIN_BAD_FRONT');
   if (!members && !front) return null;
-  const canSingBox = (s) => { try { sb.singBoxOutbound(s); return true; } catch { return s.protocol === 'wireguard'; } };
+  const canSingBox = (s) => { try { sb.singBoxOutbound(s); return true; } catch { return ['wireguard', 'openvpn'].includes(s.protocol); } };
   let core;
   try {
     core = G.pickCore([...(members || [server]), ...(front ? [front] : [])], { needsSingBox: x.needsSingBox, canSingBox });
@@ -263,7 +264,7 @@ function planFor(server, settings, ctx = {}) {
 }
 
 // ---------------------------------------------------------------- sing-box next to Xray
-// Configs Xray can't open (TUIC, AnyTLS, Naive, old Hysteria, H2 / QUIC transports, SS plugins)
+// Configs Xray can't open (TUIC, AnyTLS, Naive, OpenVPN, old Hysteria, H2 / QUIC transports, SS plugins)
 // are opened by sing-box, run beside Xray. Xray still owns the VPN interface, DNS and routing; its
 // "proxy" outbound becomes SOCKS to sing-box on 127.0.0.1. The native side picks that port and a
 // random user name / password and writes them into both configs (the page never sees them), so
@@ -278,7 +279,7 @@ function serverNamesOf(server, settings = {}, ctx = {}) {
     const plan = planFor(server, settings, ctx);
     if (plan) list = [...(plan.members || [plan.main]), ...(plan.front ? [plan.front] : [])];
   } catch { /* reported when connecting */ }
-  return [...new Set(list.filter(Boolean).map((s) => String(s.address || '').toLowerCase()).filter(isName))].slice(0, 8);
+  return [...new Set(list.filter(Boolean).flatMap(serverAddresses).map((a) => String(a || '').toLowerCase()).filter(isName))].slice(0, 24);
 }
 
 /** sing-box config for one server, a group and / or a chain (no inbound: the native side adds it). */
@@ -292,13 +293,20 @@ function singBoxConfig(plan, settings, ips = {}) {
   const group = Array.isArray(plan.members) && plan.members.length > 0;
   const first = group ? plan.members[0] : plan.main;
   try {
-    if (first.protocol === 'wireguard') cfg.endpoints = [sb.wireguardEndpoint(first, BRIDGE_TAG)];
+    const endpoint = sb.singBoxEndpoint(first, BRIDGE_TAG);
+    if (endpoint) cfg.endpoints = [endpoint];
     else cfg.outbounds.push(sb.singBoxOutbound(first, BRIDGE_TAG));
     cfg.outbounds.push({ type: 'direct', tag: 'direct' });
     if (group) G.singBoxGroup(cfg, plan.members, settings, sb);
     if (plan.front) G.singBoxChain(cfg, plan.front, sb, group ? plan.members.map((_, i) => `m-${i}`) : [BRIDGE_TAG]);
+    // Endpoints (OpenVPN, WireGuard) look up the sites they open themselves: through the tunnel, never beside it.
+    if (cfg.endpoints) {
+      cfg.dns.servers.push({ tag: 'sites', ...sb.dohServer(settings.remoteDns || 'https://1.1.1.1/dns-query'), detour: BRIDGE_TAG });
+      Object.assign(cfg.dns, { final: 'sites', strategy: 'prefer_ipv4' });
+    }
   } catch (e) {
     if (e instanceof AndroidConfigError) throw e;
+    if (e.message === 'OVPN_LOGIN_NEEDED') throw new AndroidConfigError('OVPN_LOGIN_NEEDED');
     throw new AndroidConfigError('UNSUPPORTED_ON_ANDROID');
   }
   return sb.useServerIps(cfg, ips);

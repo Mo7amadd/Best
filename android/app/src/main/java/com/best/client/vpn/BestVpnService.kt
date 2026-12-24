@@ -37,6 +37,8 @@ import libv2ray.Libv2ray
  */
 class BestVpnService : VpnService() {
 
+    /** Counts starts and stops, so that a start still waiting for its server sees that it is no longer wanted. */
+    private val asks = java.util.concurrent.atomic.AtomicInteger()
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "best-vpn") }
     private val main = Handler(Looper.getMainLooper())
 
@@ -58,6 +60,7 @@ class BestVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            asks.incrementAndGet()
             worker.execute { stopVpn() }
             return START_NOT_STICKY
         }
@@ -70,16 +73,19 @@ class BestVpnService : VpnService() {
         }
         starts++
         goForeground(s, connected = false, detail = null)
-        worker.execute { startVpn(s) }
+        val ask = asks.incrementAndGet()
+        worker.execute { startVpn(s, ask) }
         return START_NOT_STICKY
     }
 
     override fun onRevoke() {
         // Another VPN app took over, or the user turned Best off in Android's settings.
+        asks.incrementAndGet()
         worker.execute { stopVpn() }
     }
 
     override fun onDestroy() {
+        asks.incrementAndGet()
         worker.execute {
             val wasUp = core != null || tun != null
             teardown()
@@ -92,7 +98,7 @@ class BestVpnService : VpnService() {
 
     // ---------------------------------------------------------------- start / stop (worker thread)
 
-    private fun startVpn(s: Session) {
+    private fun startVpn(s: Session, ask: Int) {
         teardown()
         session = s
         VpnState.set(VpnState.Snapshot(VpnState.Phase.CONNECTING, s.name))
@@ -109,7 +115,7 @@ class BestVpnService : VpnService() {
             tun = pfd
             // Servers Xray can't open: sing-box first, then Xray hands it the traffic.
             val config = s.singbox?.let { sb ->
-                val running = SingBox.start(this, sb, "vpn")
+                val running = SingBox.start(this, sb, "vpn") { asks.get() != ask }
                 sing = running
                 SingBox.linkXray(s.config, running)
             } ?: s.config
@@ -130,6 +136,7 @@ class BestVpnService : VpnService() {
             Log.w(TAG, "start failed", e)
             val asked = starts
             teardown()
+            if (e.message == "CANCELLED") return // the stop or the new start behind this one goes on
             Logs.add(this, "error", "Best", "Could not connect (${errorCode(e)}): ${(e.message ?: e.javaClass.simpleName).take(200)}")
             VpnState.set(VpnState.Snapshot(VpnState.Phase.ERROR, s.name, error = errorCode(e)))
             main.post { if (starts == asked) leaveForeground() }
@@ -376,7 +383,7 @@ class BestVpnService : VpnService() {
         private fun errorCode(e: Exception): String {
             val m = e.message.orEmpty()
             return when {
-                m == "VPN_NOT_ALLOWED" || m == "NEEDS_SINGBOX" || m == "SINGBOX_START" || m == "CORE_CONFIG" -> m
+                m.startsWith("OVPN_") || m == "VPN_NOT_ALLOWED" || m == "NEEDS_SINGBOX" || m == "SINGBOX_START" || m == "CORE_CONFIG" -> m
                 m.startsWith("config error") -> "CORE_CONFIG"
                 m.startsWith("core init failed") -> "CORE_INIT"
                 m.startsWith("startup failed") -> "CORE_START"

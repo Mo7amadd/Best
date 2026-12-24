@@ -9,6 +9,7 @@ const settings = require('../../../src/core/settings');
 const util = require('../../../src/core/util');
 const routing = require('../../../src/core/routing');
 const xray = require('../../../src/core/xray-config');
+const ovpn = require('../../../src/core/ovpn');
 const android = require('./android-xray');
 
 module.exports = {
@@ -37,6 +38,7 @@ module.exports = {
   routing: { sanitizeRule: routing.sanitizeRule, effectiveRouting: routing.effectiveRouting, importRules: routing.importRules },
   util: { cleanText: util.cleanText, randomId: util.randomId },
   xray: { needsSingBox: xray.needsSingBox, isUnencrypted: xray.isUnencrypted, isInsecure: xray.isInsecure, needsLoopback: xray.needsLoopback },
+  ovpn: { looksLikeOvpn: ovpn.looksLikeOvpn, parseOvpn: ovpn.parseOvpn, missingLogin: ovpn.missingLogin, keyIsLocked: ovpn.keyIsLocked },
   android: {
     buildConfig: android.buildAndroidConfig,
     buildDelayConfig: android.buildDelayConfig,

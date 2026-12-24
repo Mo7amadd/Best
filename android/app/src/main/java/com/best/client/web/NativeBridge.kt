@@ -67,8 +67,8 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
     /** Last insets sent to the page, in CSS pixels. */
     private var insets = JSONObject().put("top", 0).put("bottom", 0).put("left", 0).put("right", 0)
 
-    /** Text shared to Best ("Share → Best") until the page takes it. */
-    private var sharedText: String? = null
+    /** Text shared to Best ("Share → Best"), or an opened file as { text, name }, until the page takes it. */
+    private var sharedText: Any? = null
 
     /** An install link (best://…, v2rayng://…) or "scan:" from the launcher shortcut, until the page takes it. */
     private var pendingLink: String? = null
@@ -116,6 +116,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         "net.resolve" to ::resolve,
         "net.preresolve" to ::preResolve,
         "net.ipv6" to { _, r -> background(r) { com.best.client.net.Ipv6Probe.serverHasIpv6() ?: JSONObject.NULL } },
+        "pem.unlock" to { a, r -> val key = a.getString("key"); val password = a.getString("password"); background(r) { com.best.client.net.PemKey.unlock(key, password) } },
         "file.save" to ::saveFile,
         "dav.put" to { a, r -> val d = dav(a); val name = a.getString("name"); val text = a.getString("text"); background(r) { d.put(name, text); true } },
         "dav.list" to { a, r -> val d = dav(a); background(r) { JSONArray(d.list().map { JSONObject().put("name", it.first).put("modified", it.second) }) } },
@@ -203,6 +204,32 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         return null
     }
 
+    /** A config file opened with Best or shared to it (from a file manager, a chat…). */
+    fun onFile(uri: Uri) {
+        io.execute {
+            try {
+                sharedText = readFile(uri, MAX_SHARED)
+                emit("shared", null)
+            } catch (e: Exception) {
+                emit("failed", codeOf(e))
+            }
+        }
+    }
+
+    private fun readFile(uri: Uri, max: Int): JSONObject {
+        val out = ByteArrayOutputStream()
+        (activity.contentResolver.openInputStream(uri) ?: throw IllegalStateException("FAILED")).use { input ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (out.size() + n > max) throw IllegalStateException("TOO_LARGE")
+                out.write(buf, 0, n)
+            }
+        }
+        return JSONObject().put("text", out.toString("UTF-8").removePrefix("\uFEFF")).put("name", displayName(uri).take(120))
+    }
+
     fun onShared(text: String) {
         sharedText = text.take(MAX_SHARED)
         emit("shared", null)
@@ -277,7 +304,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         JSONObject(config)
         val url = a.optString("url").ifBlank { DEFAULT_TEST_URL }
         require(url.startsWith("https://") || url.startsWith("http://")) { "BAD_URL" }
-        val singbox = a.optString("core") == "singbox"
+        val core = coreOf(a)
         // The quick in-process check drops inbounds; a config that needs its own (the local
         // forwarder of an unencrypted server) runs in a short-lived full core instead.
         val withInbounds = (JSONObject(config).optJSONArray("inbounds")?.length() ?: 0) > 0
@@ -285,7 +312,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         tests.execute {
             val result = try {
                 val ms = when {
-                    singbox -> Probe.delay(activity, "singbox", config, url, timeout)
+                    core != "xray" -> Probe.delay(activity, core, config, url, timeout)
                     withInbounds -> Probe.delay(activity, "xray", config, url, timeout)
                     else -> Libv2ray.measureOutboundDelay(config, url)
                 }
@@ -356,18 +383,8 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         activity.pickFile { uri ->
             if (uri == null) return@pickFile r.send(null, null)
             background(r) {
-                val out = ByteArrayOutputStream()
-                (activity.contentResolver.openInputStream(uri) ?: throw IllegalStateException("FAILED")).use { input ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        if (out.size() + n > max) throw IllegalStateException("TOO_LARGE")
-                        out.write(buf, 0, n)
-                    }
-                }
-                val text = out.toString("UTF-8").removePrefix("\uFEFF")
-                if (!named) text else JSONObject().put("text", text).put("name", displayName(uri).take(120))
+                val f = readFile(uri, max)
+                if (named) f else f.getString("text")
             }
         }
     }
@@ -432,7 +449,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         else -> e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
     }.lineSequence().first().take(120)
 
-    private fun coreOf(a: JSONObject) = if (a.optString("core") == "singbox") "singbox" else "xray"
+    private fun coreOf(a: JSONObject) = a.optString("core").takeIf { it == "singbox" || it == "live" } ?: "xray"
 
     /**
      * Addresses of server names, looked up by Android (its own DNS settings, Private DNS too) so
@@ -440,7 +457,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
      */
     private fun resolve(a: JSONObject, r: Reply) {
         val arr = a.getJSONArray("names")
-        val names = (0 until minOf(arr.length(), 8)).map { arr.getString(it).lowercase() }.filter { NAME.matches(it) }
+        val names = (0 until minOf(arr.length(), 24)).map { arr.getString(it).lowercase() }.filter { NAME.matches(it) }
         background(r) {
             val out = JSONObject()
             for (n in names) {

@@ -452,4 +452,4 @@ function buildSingBoxTestConfig(servers, basePort, { socks = false } = {}) {
   return cfg;
 }
 
-module.exports = { buildSingBoxConfig, buildTunConfig, buildSingBoxTestConfig, singBoxOutbound, singBoxEndpoint, wireguardEndpoint, withClashApi, serverNames, useServerIps };
+module.exports = { buildSingBoxConfig, buildTunConfig, buildSingBoxTestConfig, singBoxOutbound, singBoxEndpoint, wireguardEndpoint, dohServer, withClashApi, serverNames, useServerIps };

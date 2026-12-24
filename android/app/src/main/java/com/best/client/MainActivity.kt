@@ -19,6 +19,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebViewFeature
@@ -126,6 +127,10 @@ class MainActivity : ComponentActivity() {
             intent?.action == ACTION_SCAN -> bridge?.onLink("scan:")
             // best://install-sub?url=… (and the same links made for v2rayNG): the page asks first.
             intent?.action == Intent.ACTION_VIEW && intent.data?.scheme in LINK_SCHEMES -> bridge?.onLink(intent.dataString ?: return)
+            // A config file opened with Best (a file manager, a chat); the page asks before adding here too.
+            intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "content" -> bridge?.onFile(intent.data ?: return)
+            intent?.action == Intent.ACTION_SEND && intent.type in FILE_TYPES ->
+                bridge?.onFile(try { IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) } catch (_: Exception) { null }?.takeIf { it.scheme == "content" } ?: return)
             // Any app can send this; a broken extra must not bring Best down (the page asks before adding).
             intent?.action == Intent.ACTION_SEND && intent.type == "text/plain" ->
                 bridge?.onShared((try { intent.getStringExtra(Intent.EXTRA_TEXT) } catch (_: Exception) { null })?.take(200_000) ?: return)
@@ -164,7 +169,7 @@ class MainActivity : ComponentActivity() {
     fun pickFile(cb: (Uri?) -> Unit) {
         uriCallback?.invoke(null)
         uriCallback = cb
-        filePicker.launch(arrayOf("text/*", "application/json", "application/yaml", "application/x-yaml", "application/octet-stream"))
+        filePicker.launch(arrayOf("text/*", "application/json", "application/yaml", "application/x-yaml", "application/octet-stream", *FILE_TYPES.toTypedArray()))
     }
 
     fun saveFile(name: String, cb: (Uri?) -> Unit) {
@@ -193,6 +198,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_SCAN = "com.best.client.SCAN"
         private val LINK_SCHEMES = setOf("best", "v2rayng")
+        private val FILE_TYPES = setOf("application/x-openvpn-profile", "application/ovpn")
     }
 
     override fun onDestroy() {

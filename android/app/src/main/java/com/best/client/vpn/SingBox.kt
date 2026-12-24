@@ -19,6 +19,10 @@ object SingBox {
 
     private const val TAG = "BestSingBox"
     private const val START_TIMEOUT_MS = 8000L
+    // Until an OpenVPN tunnel is up: the first address, then each further one of the file (three at most).
+    private const val TUNNEL_MS = 25_000L
+    private const val NEXT_ADDRESS_MS = 15_000L
+    private const val PROBE_TUNNEL_MS = 15_000L
 
     class Running internal constructor(val process: Process, val port: Int, val user: String, val pass: String) {
         @Volatile var stopping = false
@@ -57,10 +61,46 @@ object SingBox {
         ""
     }
 
-    /** Starts sing-box with `config` (no inbounds) plus the SOCKS inbound; returns once it listens. */
-    fun start(ctx: Context, config: String, name: String): Running {
+    /** What the log says about an OpenVPN tunnel: nothing yet, up, or why it ended. */
+    private class Tunnel(val addresses: Int) {
+        @Volatile var up = false
+        @Volatile var ended: String? = null
+
+        fun read(line: String) {
+            if (line.contains("openvpn-client[proxy]: tunnel established")) up = true
+            else if (ended == null) Regex("openvpn-client\\[proxy]: client terminated: (.*)").find(line)?.let { ended = it.groupValues[1] }
+        }
+
+        fun await(timeoutMs: Long, alive: () -> Boolean, cancelled: () -> Boolean) {
+            val until = android.os.SystemClock.elapsedRealtime() + timeoutMs
+            while (!up) {
+                if (cancelled()) throw IllegalStateException("CANCELLED")
+                ended?.let { throw IllegalStateException(if (it.contains("authentication failed", true)) "OVPN_AUTH_FAILED" else "OVPN_REFUSED") }
+                if (!alive()) throw IllegalStateException("SINGBOX_START")
+                if (android.os.SystemClock.elapsedRealtime() > until) throw IllegalStateException("OVPN_NO_ANSWER")
+                Thread.sleep(80)
+            }
+        }
+    }
+
+    /** An OpenVPN server by itself (not in a group): its tunnel needs a few seconds after sing-box has started. */
+    private fun tunnelOf(json: JSONObject): Tunnel? {
+        val list = json.optJSONArray("endpoints") ?: return null
+        val e = (0 until list.length()).mapNotNull { list.optJSONObject(it) }.firstOrNull { it.optString("type") == "openvpn-client" && it.optString("tag") == "proxy" } ?: return null
+        // Only the "info" lines tell when the tunnel is up; drain() keeps the others out of the log.
+        json.put("log", (json.optJSONObject("log") ?: JSONObject()).put("level", "info"))
+        return Tunnel(e.optJSONArray("servers")?.length() ?: 1)
+    }
+
+    /**
+     * Starts sing-box with `config` (no inbounds) plus the SOCKS inbound; returns once it listens
+     * and an OpenVPN tunnel is up. `cancelled` ends that wait early.
+     */
+    fun start(ctx: Context, config: String, name: String, cancelled: () -> Boolean = { false }): Running {
         if (!available(ctx)) throw IllegalStateException("NEEDS_SINGBOX")
         val json = JSONObject(config)
+        val tunnel = tunnelOf(json)
+        val probe = name.startsWith("probe")
         val port = Local.freePort()
         val user = Local.token()
         val pass = Local.token()
@@ -93,7 +133,7 @@ object SingBox {
             file.delete()
             throw IllegalStateException("SINGBOX_START")
         }
-        drain(process, if (name.startsWith("probe")) null else ctx.applicationContext)
+        drain(process, if (probe) null else ctx.applicationContext, tunnel)
         val running = Running(process, port, user, pass)
         try {
             Local.waitReady(port, START_TIMEOUT_MS) { isAlive(process) }
@@ -103,6 +143,12 @@ object SingBox {
         } finally {
             file.delete()
         }
+        try {
+            tunnel?.await(if (probe) PROBE_TUNNEL_MS else TUNNEL_MS + NEXT_ADDRESS_MS * minOf(tunnel.addresses - 1, 3), { isAlive(process) }, cancelled)
+        } catch (e: Exception) {
+            running.stop()
+            throw e
+        }
         return running
     }
 
@@ -110,16 +156,18 @@ object SingBox {
      * Reads sing-box's output so it never blocks on a full pipe. The connection's sing-box (not the
      * short ones of the tests) goes to the Logs page; its level is in the line ("ERROR [..] …").
      */
-    private fun drain(p: Process, logTo: Context?) {
+    private fun drain(p: Process, logTo: Context?, tunnel: Tunnel?) {
         Thread({
             try {
                 p.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line ->
                         if (BuildConfig.DEBUG) Log.d(TAG, line.take(300))
+                        tunnel?.read(line)
                         if (logTo != null) {
                             val m = Regex("^(?:\\S+ \\S+ \\S+ )?(TRACE|DEBUG|INFO|WARN|ERROR|FATAL|PANIC)\\b\\s*(.*)$").find(line)
                             val level = when (m?.groupValues?.get(1)) { "TRACE", "DEBUG" -> "debug"; "INFO" -> "info"; "WARN" -> "warning"; null -> "info"; else -> "error" }
-                            Logs.add(logTo, level, "sing-box", m?.groupValues?.get(2) ?: line)
+                            // With a tunnel the level is "info", which also names every site: those lines stay out.
+                            if (tunnel == null || level == "error" || (line.contains("openvpn-client[") && !line.contains("]: outbound "))) Logs.add(logTo, level, "sing-box", m?.groupValues?.get(2) ?: line)
                         }
                     }
                 }

@@ -214,6 +214,8 @@ object Probe {
     private const val MAX_BODY = 256L * 1024
 
     private fun <T> withProxy(ctx: Context, core: String, config: String, work: (Socks.Endpoint) -> T): T {
+        // The OpenVPN server in use: a second login with the same account can end the first, so its own connection is measured.
+        if (core == "live") return work(com.best.client.vpn.VpnState.tunnel ?: throw IllegalStateException("not connected"))
         if (core != "singbox") return withCore(config, work)
         val sb = SingBox.start(ctx, config, "probe-${seq.incrementAndGet()}")
         try {

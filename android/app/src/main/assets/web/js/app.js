@@ -9,6 +9,7 @@ import { MAX_SERVERS, cleanServers, cleanSubs, httpUrl, fetchSub, mergeSub, dueS
 import { createEditor } from './editor.js';
 import { createUpdates } from './updates.js';
 import { createMore } from './more.js';
+import { createOvpn, openQuestions } from './ovpn.js';
 import { NOTICES } from './notices.js';
 import { startRemote } from './tv.js';
 
@@ -16,7 +17,7 @@ const Core = globalThis.BestCore;
 const root = document.getElementById('app');
 
 const SPARK_POINTS = 40;
-const PROTO_LABEL = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', hysteria: 'Hysteria', tuic: 'TUIC', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP', anytls: 'AnyTLS', naive: 'Naive', masque: 'MASQUE', custom: 'JSON', group: 'Group' };
+const PROTO_LABEL = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', hysteria: 'Hysteria', tuic: 'TUIC', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP', anytls: 'AnyTLS', naive: 'Naive', masque: 'MASQUE', openvpn: 'OpenVPN', custom: 'JSON', group: 'Group' };
 
 const S = {
   ready: false,
@@ -238,6 +239,7 @@ async function connect() {
   if (!server) return showToast(t('selectFirst'), true);
   S.ui.selected = server.id;
   save('ui');
+  if (openQuestions(server)) return ovpn.askLogin(server, connect);
   connectedId = server.id;
   // "IPv6 through the VPN", unless this config turned out to have none: then IPv6 is refused
   // inside the tunnel for it (as with the option off), so apps use IPv4 at once.
@@ -398,7 +400,13 @@ async function testAll(kind = 'real', only = null) {
       throw e;
     }
     const config = JSON.stringify(built.config);
-    const core = built.core;
+    let { core } = built;
+    if (s.protocol === 'openvpn') {
+      // A second login with the same account can end the first: the server in use is measured
+      // through its own connection (which has no UDP port for that test).
+      if (s.id === inUseId() && S.vpn.phase === 'connected') core = 'live';
+      if (core === 'live' && part === 'udp') return undefined;
+    }
     if (part === 'speed') {
       const r = await call('probe.speed', { config, core, url: S.settings.speedTestUrl, seconds: 5 });
       return r && r.mbps > 0 ? r.mbps : failed(part, s, r);
@@ -569,6 +577,7 @@ async function importText(text, fileName = '') {
   const raw = String(text || '').trim();
   if (!raw) return showToast(t('clipboardEmpty'), true);
   if (/^https?:\/\/\S+$/i.test(raw)) return openSheet({ type: 'addSub', url: raw, name: '' });
+  if (Core.ovpn.looksLikeOvpn(raw)) return ovpn.add(raw, fileName);
   const parsed = Core.subscription.parseContent(raw, { name: fileName });
   const { servers } = Core.subscription.splitInfoNodes(parsed.servers || []);
   const keys = new Set(S.servers.map(Core.links.serverKey));
@@ -588,10 +597,13 @@ async function importText(text, fileName = '') {
  * Text another app shared with Best: any app can send it, so nothing is added before the user
  * says yes (the same question as a best:// link). A subscription link opens "Add subscription".
  */
-function askShared(text) {
-  const raw = String(text || '').trim().slice(0, 200000);
+function askShared(shared) {
+  const file = shared && typeof shared === 'object' ? shared : null; // an opened file: { text, name }
+  const raw = String((file ? file.text : shared) || '').trim().slice(0, file ? 1024 * 1024 : 200000);
   if (!raw) return;
+  const name = file ? fileTitle(file.name) : '';
   S.page = 'configs';
+  if (Core.ovpn.looksLikeOvpn(raw)) return openSheet({ type: 'linkImport', text: raw, name, names: [name || 'OpenVPN'], n: 1 });
   if (/^https?:\/\/\S+$/i.test(raw)) return openSheet({ type: 'addSub', url: raw, name: '' });
   const parsed = Core.subscription.parseContent(raw);
   const { servers } = Core.subscription.splitInfoNodes(parsed.servers || []);
@@ -614,6 +626,9 @@ async function fromClipboard() {
   try { await importText(await call('clip.read')); } catch (e) { showToast(errText(e.code), true); }
 }
 
+/** "my-server.ovpn" → "my-server". */
+const fileTitle = (name) => String(name || '').replace(/\.[a-z0-9]{1,6}$/i, '');
+
 /** Camera, a photo or a file: whatever text comes back is added like clipboard text. */
 async function fromPicker(method) {
   closeSheet();
@@ -623,7 +638,7 @@ async function fromPicker(method) {
     const got = await call(method, args);
     // A picked file comes with its name ("warp.conf" → "warp").
     const text = got && typeof got === 'object' ? got.text : got;
-    const name = got && typeof got === 'object' ? String(got.name || '').replace(/\.[a-z0-9]{1,6}$/i, '') : '';
+    const name = got && typeof got === 'object' ? fileTitle(got.name) : '';
     if (text) await importText(text, name);
   } catch (e) {
     showToast(errText(e.code), true);
@@ -1396,7 +1411,10 @@ function viewSheet() {
   if (!sh) return null;
   let title = '';
   let body = [];
-  if (sh.type === 'add') {
+  const own = ovpn.sheet(sh);
+  if (own) {
+    ({ title, body } = own);
+  } else if (sh.type === 'add') {
     title = t('addTitle');
     const tile = (ic, label, hint, fn) => h('button', { class: 'tile', onClick: fn, disabled: !fn }, h('span', { class: 'badge-icon' }, icon(ic, 19, 1.8)), h('span', null, h('b', null, label), h('br'), h('small', null, fn ? hint : t('soon'))));
     body = [
@@ -1609,7 +1627,7 @@ function viewSheet() {
       sh.n > sh.names.length ? h('small', { class: 'upd-hint' }, t('configsN', { n: num(sh.n) })) : null,
       h('div', { class: 'btn-row' },
         h('button', { class: 'btn', style: { flex: '1' }, onClick: closeSheet }, t('cancel')),
-        h('button', { class: 'btn primary', style: { flex: '1' }, onClick: () => importText(sh.text) }, t('addAll'))),
+        h('button', { class: 'btn primary', style: { flex: '1' }, onClick: () => importText(sh.text, sh.name) }, sh.n === 1 ? t('addConfig1') : t('addAll'))),
     ];
   } else if (sh.type === 'editSub') {
     const sub = S.subs.find((x) => x.id === sh.id);
@@ -1702,6 +1720,7 @@ function view() {
 }
 
 const ctx = { S, render: () => render(), save, showToast, glass, switchEl, ago, reconnect, applyToConnection, openSheet, closeSheet, cleanServers, cleanSubs, applyLook: () => applyLook(), nameOf, xrayVersion };
+const ovpn = createOvpn(ctx);
 const editor = createEditor(ctx);
 const updates = createUpdates(ctx);
 const more = createMore(ctx);
@@ -1782,7 +1801,12 @@ function setVpn(v) {
     setTimeout(checkExit, 1200);
     guardIpv6();
   }
-  if (v.phase === 'error' && v.error) showToast(errText(v.error), true);
+  if (v.phase === 'error' && v.error) {
+    const s = selectedServer();
+    // The server refused the login: asked again at once, where the user just pressed "connect".
+    if (v.error === 'OVPN_AUTH_FAILED' && was === 'connecting' && s && s.protocol === 'openvpn' && s.id === connectedId) ovpn.askLogin(s, connect, true);
+    else showToast(errText(v.error), true);
+  }
   render();
 }
 
@@ -1845,6 +1869,7 @@ async function takeLink() {
 on('subs.auto', () => autoUpdateSubs().finally(() => call('subs.autoDone').catch(() => {})));
 on('link', () => takeLink());
 
+on('failed', (code) => showToast(errText(code), true));
 on('shared', async () => {
   const text = await call('intent.take').catch(() => null);
   if (text) askShared(text);

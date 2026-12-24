@@ -7,7 +7,7 @@ const en = {
   tapToConnect: 'Tap to connect', connect: 'Connect', disconnect: 'Disconnect',
   noConfigs: 'No configs yet', noConfigsHint: 'Add one from the clipboard, a QR code or a subscription link.',
   add: 'Add', addTitle: 'Add', clipboard: 'Clipboard', clipboardHint: 'Links or JSON', scanQr: 'Scan QR', scanQrHint: 'With the camera',
-  qrPhoto: 'QR in a photo', qrPhotoHint: 'From your gallery', openFile: 'Open a file', openFileHint: '.txt  .json  .yaml',
+  qrPhoto: 'QR in a photo', qrPhotoHint: 'From your gallery', openFile: 'Open a file', openFileHint: '.ovpn  .conf  .json',
   subLink: 'Subscription link', subLinkHint: 'Updates its configs by itself', create: 'Create', newConfig: 'New config', newConfigHint: 'Fill in the fields yourself',
   soon: 'Coming soon', close: 'Close', cancel: 'Cancel', save: 'Save', delete: 'Delete', update: 'Update', test: 'Test',
   addedN: '{n} configs added', added1: '1 config added', nothingFound: 'No config link found', clipboardEmpty: 'The clipboard is empty',
@@ -102,6 +102,7 @@ const en = {
   geo_ext: 'Country lists', geo_ir: 'Iran rules (Chocolate4U)', geo_ru: 'Russia rules (runetfreedom)', geo_extHint: 'Richer lists for “Bypass my country”, plus blocking of malware sites (Iran)', geo_install: 'Install', geo_installed: 'Installed {when}',
   f_fallback: 'If all fail, use', fallbackNone: 'None',
   e_VPN_DENIED: 'Android did not allow the VPN.', e_VPN_NOT_ALLOWED: 'Android did not allow the VPN.',
+  ovpn_login: 'OpenVPN user name and password', ovpn_login_d: 'Needed to connect to “{name}”.', ovpn_keyPassword: 'Certificate key password', ovpn_connect: 'Connect', ovpn_file: 'One more file needed', ovpn_file_d: 'This OpenVPN file keeps a part of itself in “{d}”, a separate file. Choose that file.', e_OVPN_LOGIN_NEEDED: 'First enter the user name and password of the OpenVPN config.', e_OVPN_AUTH_FAILED: 'The OpenVPN server refused the login. Check the user name and password.', e_OVPN_NO_ANSWER: 'The OpenVPN server did not answer. Its address or port may be blocked.', e_OVPN_REFUSED: 'The OpenVPN connection failed. The reason is in the logs.', e_OVPN_KEY_PASSWORD: 'The certificate key password is wrong.', e_OVPN_KEY_FORMAT: 'This kind of protected key is not supported.', e_OVPN_UNSUPPORTED: 'This OpenVPN file uses an option that is not supported: {d}', e_OVPN_NO_REMOTE: 'This OpenVPN file has no server address.', e_OVPN_NO_CA: 'The server certificate (ca) is missing from this OpenVPN file or cannot be read.', e_OVPN_NO_KEY: 'The client certificate and its key (cert and key) are not complete in this OpenVPN file.',
   e_NEEDS_SINGBOX: 'This config needs sing-box, which is missing from this copy of Best.', e_SINGBOX_START: 'sing-box could not start.', e_SINGBOX_STOPPED: 'sing-box stopped, so the connection was closed.',
   e_UNSUPPORTED_ON_ANDROID: 'This kind of config is not supported on Android yet.',
   e_CORE_CONFIG: 'The config was refused by Xray.', e_CORE_START: 'Xray could not start.', e_CORE_INIT: 'Xray could not start.', e_CORE_FAILED: 'The connection failed.',
@@ -117,7 +118,7 @@ const fa = {
   tapToConnect: 'برای اتصال بزنید', connect: 'اتصال', disconnect: 'قطع اتصال',
   noConfigs: 'هنوز کانفیگی نیست', noConfigsHint: 'از کلیپ‌بورد، کد QR یا لینک اشتراک اضافه کنید.',
   add: 'افزودن', addTitle: 'افزودن', clipboard: 'کلیپ‌بورد', clipboardHint: 'لینک یا JSON', scanQr: 'اسکن QR', scanQrHint: 'با دوربین',
-  qrPhoto: 'QR داخل عکس', qrPhotoHint: 'از گالری', openFile: 'باز کردن فایل', openFileHint: '\u2066.txt  .json  .yaml\u2069',
+  qrPhoto: 'QR داخل عکس', qrPhotoHint: 'از گالری', openFile: 'باز کردن فایل', openFileHint: '\u2066.ovpn  .conf  .json\u2069',
   subLink: 'لینک اشتراک', subLinkHint: 'کانفیگ‌هایش خودکار به‌روز می‌شوند', create: 'ساختن', newConfig: 'کانفیگ جدید', newConfigHint: 'فیلدها را خودتان پر کنید',
   soon: 'به‌زودی', close: 'بستن', cancel: 'لغو', save: 'ذخیره', delete: 'حذف', update: 'به‌روزرسانی', test: 'تست',
   addedN: '{n} کانفیگ اضافه شد', added1: '۱ کانفیگ اضافه شد', nothingFound: 'لینک کانفیگی پیدا نشد', clipboardEmpty: 'کلیپ‌بورد خالی است',
@@ -212,6 +213,7 @@ const fa = {
   geo_ext: 'فهرست‌های کشور', geo_ir: 'قوانین ایران (Chocolate4U)', geo_ru: 'قوانین روسیه (runetfreedom)', geo_extHint: 'فهرست کامل‌تر برای «کشور من مستقیم»، و مسدود کردن سایت‌های مخرب (ایران)', geo_install: 'نصب', geo_installed: 'نصب‌شده {when}',
   f_fallback: 'اگر همه از کار افتادند', fallbackNone: 'هیچ',
   e_VPN_DENIED: 'اندروید اجازه‌ی VPN را نداد.', e_VPN_NOT_ALLOWED: 'اندروید اجازه‌ی VPN را نداد.',
+  ovpn_login: 'نام کاربری و رمز OpenVPN', ovpn_login_d: 'برای وصل شدن به «{name}» لازم است.', ovpn_keyPassword: 'رمز کلید گواهی', ovpn_connect: 'اتصال', ovpn_file: 'یک فایل دیگر هم لازم است', ovpn_file_d: 'این فایل OpenVPN بخشی از خودش را در فایل جداگانه‌ی «{d}» دارد. آن فایل را انتخاب کنید.', e_OVPN_LOGIN_NEEDED: 'اول نام کاربری و رمز کانفیگ OpenVPN را وارد کنید.', e_OVPN_AUTH_FAILED: 'سرور OpenVPN اجازه‌ی ورود نداد. نام کاربری و رمز را بررسی کنید.', e_OVPN_NO_ANSWER: 'سرور OpenVPN جواب نداد. شاید آدرس یا پورتش بسته باشد.', e_OVPN_REFUSED: 'اتصال OpenVPN برقرار نشد. دلیلش در گزارش‌ها هست.', e_OVPN_KEY_PASSWORD: 'رمز کلید گواهی درست نیست.', e_OVPN_KEY_FORMAT: 'این نوع کلید رمزدار پشتیبانی نمی‌شود.', e_OVPN_UNSUPPORTED: 'این فایل OpenVPN گزینه‌ای دارد که پشتیبانی نمی‌شود: {d}', e_OVPN_NO_REMOTE: 'آدرس سرور در این فایل OpenVPN نیست.', e_OVPN_NO_CA: 'گواهی سرور (ca) در این فایل OpenVPN نیست یا خوانده نشد.', e_OVPN_NO_KEY: 'گواهی کاربر و کلیدش (cert و key) در این فایل OpenVPN کامل نیست.',
   e_NEEDS_SINGBOX: 'این کانفیگ sing-box لازم دارد که در این نسخه‌ی Best نیست.', e_SINGBOX_START: 'sing-box شروع نشد.', e_SINGBOX_STOPPED: 'sing-box متوقف شد، برای همین اتصال بسته شد.',
   e_UNSUPPORTED_ON_ANDROID: 'این نوع کانفیگ هنوز در اندروید پشتیبانی نمی‌شود.',
   e_CORE_CONFIG: 'Xray این کانفیگ را نپذیرفت.', e_CORE_START: 'Xray شروع نشد.', e_CORE_INIT: 'Xray شروع نشد.', e_CORE_FAILED: 'اتصال ناموفق بود.',
@@ -227,7 +229,7 @@ const ru = {
   tapToConnect: 'Нажмите, чтобы подключиться', connect: 'Подключить', disconnect: 'Отключить',
   noConfigs: 'Конфигов пока нет', noConfigsHint: 'Добавьте из буфера обмена, по QR-коду или ссылкой подписки.',
   add: 'Добавить', addTitle: 'Добавить', clipboard: 'Буфер обмена', clipboardHint: 'Ссылки или JSON', scanQr: 'Сканировать QR', scanQrHint: 'Камерой',
-  qrPhoto: 'QR на фото', qrPhotoHint: 'Из галереи', openFile: 'Открыть файл', openFileHint: '.txt  .json  .yaml',
+  qrPhoto: 'QR на фото', qrPhotoHint: 'Из галереи', openFile: 'Открыть файл', openFileHint: '.ovpn  .conf  .json',
   subLink: 'Ссылка подписки', subLinkHint: 'Конфиги обновляются сами', create: 'Создать', newConfig: 'Новый конфиг', newConfigHint: 'Заполнить поля вручную',
   soon: 'Скоро', close: 'Закрыть', cancel: 'Отмена', save: 'Сохранить', delete: 'Удалить', update: 'Обновить', test: 'Тест',
   addedN: 'Добавлено конфигов: {n}', added1: 'Добавлен 1 конфиг', nothingFound: 'Ссылки конфигов не найдены', clipboardEmpty: 'Буфер обмена пуст',
@@ -322,6 +324,7 @@ const ru = {
   geo_ext: 'Списки стран', geo_ir: 'Правила Ирана (Chocolate4U)', geo_ru: 'Правила России (runetfreedom)', geo_extHint: 'Более полные списки для «Моя страна напрямую» и блокировка вредоносных сайтов (Иран)', geo_install: 'Установить', geo_installed: 'Установлено {when}',
   f_fallback: 'Если все не работают', fallbackNone: 'Нет',
   e_VPN_DENIED: 'Android не разрешил VPN.', e_VPN_NOT_ALLOWED: 'Android не разрешил VPN.',
+  ovpn_login: 'Имя пользователя и пароль OpenVPN', ovpn_login_d: 'Нужны для подключения к «{name}».', ovpn_keyPassword: 'Пароль ключа сертификата', ovpn_connect: 'Подключить', ovpn_file: 'Нужен ещё один файл', ovpn_file_d: 'Часть этого файла OpenVPN хранится отдельно, в файле «{d}». Выберите его.', e_OVPN_LOGIN_NEEDED: 'Сначала введите имя пользователя и пароль конфига OpenVPN.', e_OVPN_AUTH_FAILED: 'Сервер OpenVPN отказал во входе. Проверьте имя пользователя и пароль.', e_OVPN_NO_ANSWER: 'Сервер OpenVPN не ответил. Возможно, его адрес или порт заблокирован.', e_OVPN_REFUSED: 'Не удалось подключиться по OpenVPN. Причина есть в журнале.', e_OVPN_KEY_PASSWORD: 'Неверный пароль ключа сертификата.', e_OVPN_KEY_FORMAT: 'Такой защищённый ключ не поддерживается.', e_OVPN_UNSUPPORTED: 'В этом файле OpenVPN есть параметр, который не поддерживается: {d}', e_OVPN_NO_REMOTE: 'В этом файле OpenVPN нет адреса сервера.', e_OVPN_NO_CA: 'В этом файле OpenVPN нет сертификата сервера (ca), или его не удалось прочитать.', e_OVPN_NO_KEY: 'В этом файле OpenVPN неполны сертификат клиента и его ключ (cert и key).',
   e_NEEDS_SINGBOX: 'Этому конфигу нужен sing-box, которого нет в этой копии Best.', e_SINGBOX_START: 'sing-box не запустился.', e_SINGBOX_STOPPED: 'sing-box остановился, поэтому подключение закрыто.',
   e_UNSUPPORTED_ON_ANDROID: 'Такой конфиг пока не поддерживается на Android.',
   e_CORE_CONFIG: 'Xray не принял конфиг.', e_CORE_START: 'Xray не запустился.', e_CORE_INIT: 'Xray не запустился.', e_CORE_FAILED: 'Подключение не удалось.',
@@ -337,7 +340,7 @@ const zh = {
   tapToConnect: '点击连接', connect: '连接', disconnect: '断开',
   noConfigs: '还没有配置', noConfigsHint: '从剪贴板、二维码或订阅链接添加。',
   add: '添加', addTitle: '添加', clipboard: '剪贴板', clipboardHint: '链接或 JSON', scanQr: '扫描二维码', scanQrHint: '使用相机',
-  qrPhoto: '照片中的二维码', qrPhotoHint: '从相册', openFile: '打开文件', openFileHint: '.txt  .json  .yaml',
+  qrPhoto: '照片中的二维码', qrPhotoHint: '从相册', openFile: '打开文件', openFileHint: '.ovpn  .conf  .json',
   subLink: '订阅链接', subLinkHint: '自动更新其中的配置', create: '新建', newConfig: '新配置', newConfigHint: '自己填写各项',
   soon: '即将推出', close: '关闭', cancel: '取消', save: '保存', delete: '删除', update: '更新', test: '测试',
   addedN: '已添加 {n} 个配置', added1: '已添加 1 个配置', nothingFound: '未找到配置链接', clipboardEmpty: '剪贴板为空',
@@ -432,6 +435,7 @@ const zh = {
   geo_ext: '国家列表', geo_ir: '伊朗规则（Chocolate4U）', geo_ru: '俄罗斯规则（runetfreedom）', geo_extHint: '为“本国直连”提供更完整的列表，并拦截恶意网站（伊朗）', geo_install: '安装', geo_installed: '安装于 {when}',
   f_fallback: '全部失败时使用', fallbackNone: '无',
   e_VPN_DENIED: 'Android 未允许 VPN。', e_VPN_NOT_ALLOWED: 'Android 未允许 VPN。',
+  ovpn_login: 'OpenVPN 用户名和密码', ovpn_login_d: '连接“{name}”时需要。', ovpn_keyPassword: '证书密钥的密码', ovpn_connect: '连接', ovpn_file: '还需要一个文件', ovpn_file_d: '此 OpenVPN 文件的一部分保存在单独的文件“{d}”中。请选择该文件。', e_OVPN_LOGIN_NEEDED: '请先输入该 OpenVPN 配置的用户名和密码。', e_OVPN_AUTH_FAILED: 'OpenVPN 服务器拒绝登录。请检查用户名和密码。', e_OVPN_NO_ANSWER: 'OpenVPN 服务器没有响应，其地址或端口可能被封锁。', e_OVPN_REFUSED: 'OpenVPN 连接失败。原因见日志。', e_OVPN_KEY_PASSWORD: '证书密钥的密码不正确。', e_OVPN_KEY_FORMAT: '不支持这种受保护的密钥。', e_OVPN_UNSUPPORTED: '此 OpenVPN 文件使用了不支持的选项：{d}', e_OVPN_NO_REMOTE: '此 OpenVPN 文件中没有服务器地址。', e_OVPN_NO_CA: '此 OpenVPN 文件中缺少服务器证书（ca）或无法读取。', e_OVPN_NO_KEY: '此 OpenVPN 文件中的客户端证书及其密钥（cert 和 key）不完整。',
   e_NEEDS_SINGBOX: '此配置需要 sing-box，但这份 Best 中没有。', e_SINGBOX_START: 'sing-box 无法启动。', e_SINGBOX_STOPPED: 'sing-box 已停止，因此连接已关闭。',
   e_UNSUPPORTED_ON_ANDROID: 'Android 上暂不支持此类配置。',
   e_CORE_CONFIG: 'Xray 拒绝了此配置。', e_CORE_START: 'Xray 无法启动。', e_CORE_INIT: 'Xray 无法启动。', e_CORE_FAILED: '连接失败。',
@@ -447,7 +451,7 @@ const ar = {
   tapToConnect: 'اضغط للاتصال', connect: 'اتصال', disconnect: 'قطع الاتصال',
   noConfigs: 'لا توجد تكوينات بعد', noConfigsHint: 'أضف تكوينًا من الحافظة أو رمز QR أو رابط اشتراك.',
   add: 'إضافة', addTitle: 'إضافة', clipboard: 'الحافظة', clipboardHint: 'روابط أو JSON', scanQr: 'مسح QR', scanQrHint: 'بالكاميرا',
-  qrPhoto: 'QR في صورة', qrPhotoHint: 'من المعرض', openFile: 'فتح ملف', openFileHint: '⁦.txt  .json  .yaml⁩',
+  qrPhoto: 'QR في صورة', qrPhotoHint: 'من المعرض', openFile: 'فتح ملف', openFileHint: '⁦.ovpn  .conf  .json⁩',
   subLink: 'رابط اشتراك', subLinkHint: 'يحدّث تكويناته تلقائيًا', create: 'إنشاء', newConfig: 'تكوين جديد', newConfigHint: 'املأ الحقول بنفسك',
   soon: 'قريبًا', close: 'إغلاق', cancel: 'إلغاء', save: 'حفظ', delete: 'حذف', update: 'تحديث', test: 'اختبار',
   addedN: 'تمت إضافة التكوينات: {n}', added1: 'تمت إضافة تكوين واحد', nothingFound: 'لم يُعثر على رابط تكوين', clipboardEmpty: 'الحافظة فارغة',
@@ -542,6 +546,7 @@ const ar = {
   geo_ext: 'قوائم الدول', geo_ir: 'قواعد إيران (Chocolate4U)', geo_ru: 'قواعد روسيا (runetfreedom)', geo_extHint: 'قوائم أغنى لـ «تجاوز بلدي»، مع حظر مواقع البرمجيات الخبيثة (إيران)', geo_install: 'تثبيت', geo_installed: 'مثبّت {when}',
   f_fallback: 'إذا فشل الكل، استخدم', fallbackNone: 'لا شيء',
   e_VPN_DENIED: 'لم يسمح أندرويد بـ VPN.', e_VPN_NOT_ALLOWED: 'لم يسمح أندرويد بـ VPN.',
+  ovpn_login: 'اسم المستخدم وكلمة مرور OpenVPN', ovpn_login_d: 'مطلوبان للاتصال بـ «{name}».', ovpn_keyPassword: 'كلمة مرور مفتاح الشهادة', ovpn_connect: 'اتصال', ovpn_file: 'يلزم ملف آخر', ovpn_file_d: 'جزء من ملف OpenVPN هذا محفوظ في ملف منفصل «{d}». اختر ذلك الملف.', e_OVPN_LOGIN_NEEDED: 'أدخل أولًا اسم المستخدم وكلمة المرور لتكوين OpenVPN.', e_OVPN_AUTH_FAILED: 'رفض خادم OpenVPN تسجيل الدخول. تحقق من اسم المستخدم وكلمة المرور.', e_OVPN_NO_ANSWER: 'لم يستجب خادم OpenVPN. ربما عنوانه أو منفذه محجوب.', e_OVPN_REFUSED: 'فشل اتصال OpenVPN. السبب موجود في السجلات.', e_OVPN_KEY_PASSWORD: 'كلمة مرور مفتاح الشهادة غير صحيحة.', e_OVPN_KEY_FORMAT: 'هذا النوع من المفاتيح المحمية غير مدعوم.', e_OVPN_UNSUPPORTED: 'يستخدم ملف OpenVPN هذا خيارًا غير مدعوم: {d}', e_OVPN_NO_REMOTE: 'لا يوجد عنوان خادم في ملف OpenVPN هذا.', e_OVPN_NO_CA: 'شهادة الخادم (ca) غير موجودة في ملف OpenVPN هذا أو تعذّرت قراءتها.', e_OVPN_NO_KEY: 'شهادة العميل ومفتاحها (cert وkey) غير مكتملين في ملف OpenVPN هذا.',
   e_NEEDS_SINGBOX: 'يحتاج هذا التكوين إلى sing-box، وهو غير موجود في هذه النسخة من Best.', e_SINGBOX_START: 'تعذّر تشغيل sing-box.', e_SINGBOX_STOPPED: 'توقف sing-box، لذا أُغلق الاتصال.',
   e_UNSUPPORTED_ON_ANDROID: 'هذا النوع من التكوينات غير مدعوم على أندرويد بعد.',
   e_CORE_CONFIG: 'رفض Xray التكوين.', e_CORE_START: 'تعذّر تشغيل Xray.', e_CORE_INIT: 'تعذّر تشغيل Xray.', e_CORE_FAILED: 'فشل الاتصال.',
@@ -565,11 +570,11 @@ export function t(key, vars) {
 }
 
 /** Error code from the native side or the core → readable text. */
-export function errText(code) {
+export function errText(code, vars) {
   const http = /^HTTP_(\d{3})$/.exec(String(code));
   if (http) return t('e_HTTP', { code: num(Number(http[1])) });
   const k = `e_${code}`;
-  return (ALL[current] && ALL[current][k]) || en[k] || t('e_FAILED');
+  return en[k] ? t(k, vars) : t('e_FAILED');
 }
 
 /** Numbers in the UI's script (Persian digits for Persian, Arabic-Indic for Arabic). */
