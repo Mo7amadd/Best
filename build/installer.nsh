@@ -12,6 +12,13 @@ ManifestDPIAware true
 ; Chrome / Edge). Its scripts are written straight from this installer into Program Files\Best Updater,
 ; which only administrators can change, wherever Best itself is installed.
 !macro customInstall
+  ; Links on web pages (best://install-sub?…) open Best. electron-builder's "protocols" covers macOS
+  ; only; the installer writes the same for every user of this computer. After "--" nothing in a link
+  ; can count as an option of the program.
+  WriteRegStr HKLM "Software\Classes\best" "" "URL:Best subscription link"
+  WriteRegStr HKLM "Software\Classes\best" "URL Protocol" ""
+  WriteRegStr HKLM "Software\Classes\best\DefaultIcon" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME},0"
+  WriteRegStr HKLM "Software\Classes\best\shell\open\command" "" '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" -- "%1"'
   SetOutPath "$PROGRAMFILES64\Best Updater"
   File "${BUILD_RESOURCES_DIR}\updater\update-service.ps1"
   File "${BUILD_RESOURCES_DIR}\updater\task.ps1"
@@ -26,5 +33,6 @@ ManifestDPIAware true
     nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Unregister-ScheduledTask -TaskPath '\Best\' -TaskName 'Updater' -Confirm:$$false -ErrorAction SilentlyContinue; Remove-Item -LiteralPath (Join-Path $$env:ProgramData 'Best\incoming') -Recurse -Force -ErrorAction SilentlyContinue"`
     Pop $0
     RMDir /r "$PROGRAMFILES64\Best Updater"
+    DeleteRegKey HKLM "Software\Classes\best"
   ${endIf}
 !macroend

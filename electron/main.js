@@ -36,6 +36,7 @@ const { parseContent, parseUserInfo, splitInfoNodes, updateOutcome } = require('
 const hwid = require('../src/core/hwid');
 const { looksLikeOvpn, parseOvpn, missingLogin, serverAddresses } = require('../src/core/ovpn');
 const { besideFile, withLogin } = require('./ovpn');
+const { parseLinkUrl, linkFromArgs } = require('./deeplink');
 const { serverHasIpv6 } = require('./ipv6probe');
 const { sanitizeSettings, sanitizeRouting, DEFAULT_ROUTING, DEFAULT_SETTINGS } = require('../src/core/settings');
 const { effectiveRouting, importRules, exportRules, profileFromPanelRouting } = require('../src/core/routing');
@@ -1840,6 +1841,8 @@ function registerIpc() {
   });
   handle('test:cancel', () => { if (testRun) testRun.cancelled = true; return true; });
 
+  // The link that opened Best, once; the window asks the user before anything is added.
+  handle('link:take', () => { const link = pendingLink; pendingLink = null; return link; });
   handle('sub:save', (input) => {
     const clean = sanitizeSub(input);
     if (!clean) throw new Error('INVALID_URL');
@@ -2046,7 +2049,18 @@ function hardenContents(contents) {
 
 app.on('web-contents-created', (_e, contents) => hardenContents(contents));
 
-app.on('second-instance', () => showMain());
+// A link from a web page (best://install-sub?…). It waits here until the window asks for it, so
+// one that starts Best is not lost while the page is still loading.
+let pendingLink = linkFromArgs(process.argv);
+let windowMade = false;
+function openLink(link) {
+  if (!link) return;
+  pendingLink = link;
+  if (windowMade) { showMain(); send('link', null, false); }
+}
+app.on('second-instance', (_e, argv) => { showMain(); openLink(linkFromArgs(argv)); });
+// macOS hands links over with an event, also right at the start (before the app is ready).
+app.on('open-url', (e, url) => { e.preventDefault(); openLink(parseLinkUrl(url)); });
 // macOS: a click on Best in the Dock (or opening it again from Applications) brings the window back.
 // macOS also sends this right after start; then it is ignored, so a hidden start stays hidden.
 let activateFrom = Infinity;
@@ -2099,8 +2113,9 @@ app.whenReady().then(async () => {
   await updater.skipOldCopies().catch((e) => cores.log('app', `core versions: ${e.message}`));
   registerIpc();
   createTray();
-  const hidden = process.argv.includes('--hidden') || settings.startMinimized;
+  const hidden = !pendingLink && (process.argv.includes('--hidden') || settings.startMinimized);
   createMainWindow(!hidden);
+  windowMade = true;
   activateFrom = Date.now() + 1500;
   applyLoginItem();
   scheduleSubUpdates();

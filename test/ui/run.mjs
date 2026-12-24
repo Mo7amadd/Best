@@ -1082,6 +1082,40 @@ try {
     await ev(`best.removeServers([${JSON.stringify(saved.id)}])`); await wait(300);
   });
 
+  // ------------------------------------------------------------ links from a web page
+  // A second start with a link, as Windows does it: the running Best shows its editor filled in.
+  const LINK_SUB = 'http://127.0.0.1:9/sub/link-test';
+  const startWithLink = (url, name) => spawn(ELECTRON, [ROOT, '--', `best://install-sub?url=${encodeURIComponent(url)}&name=${encodeURIComponent(name)}`], { env: { ...process.env, BEST_DEV_DATA: dataRoot }, stdio: 'ignore' });
+  const editorFields = () => ev(`(() => { const d = document.querySelectorAll('.drawer:not(.out)'); return d.length ? { n: d.length, values: [...d[d.length - 1].querySelectorAll('input')].slice(0, 2).map((i) => i.value) } : null; })()`);
+  const waitEditor = async (name) => { for (let i = 0; i < 60; i++) { const f = await editorFields(); if (f && f.values[0] === name) return f; await wait(150); } return editorFields(); };
+  if (!MAC) {
+    await check('a best:// link opens the editor filled in and adds nothing by itself', async () => {
+      const before = await ev(`best.getState().then((s) => s.subs.length)`);
+      startWithLink(LINK_SUB, 'علی 1');
+      let f = await waitEditor('علی 1');
+      assert(f && f.values[0] === 'علی 1' && f.values[1] === LINK_SUB, `editor: ${JSON.stringify(f)}`);
+      assert(await ev(`document.activeElement.tagName`) === 'INPUT', 'Enter would press a button');
+      startWithLink(LINK_SUB, 'second'); // again before answering: one editor, with the newer link
+      f = await waitEditor('second');
+      assert(f && f.n === 1 && f.values[0] === 'second', `editor: ${JSON.stringify(f)}`);
+      assert(await ev(`best.getState().then((s) => s.subs.length)`) === before, 'added without asking');
+      await ev(`[...document.querySelectorAll('.drawer:not(.out) .drawer-foot button')][0].click()`); await wait(400); // Cancel
+      assert(await ev(`best.getState().then((s) => s.subs.length)`) === before, 'added after Cancel');
+    });
+    await check('a best:// link to a known subscription opens no editor', async () => {
+      const id = await ev(`best.saveSub({ url: ${JSON.stringify(LINK_SUB)}, name: 'known', enabled: true })`); await wait(300);
+      startWithLink(LINK_SUB, 'other');
+      // Fetching it fails (nothing listens there): that message, not one left by an earlier check.
+      const fetched = () => ev(`[...document.querySelectorAll('.toast')].some((x) => x.textContent.includes('known'))`);
+      for (let i = 0; i < 60 && !(await fetched()); i++) await wait(150);
+      assert(await fetched(), 'the subscription was not fetched');
+      assert(!(await editorFields()), 'editor opened');
+      const same = await ev(`best.getState().then((s) => s.subs.filter((x) => x.url === ${JSON.stringify(LINK_SUB)}).map((x) => x.name).join())`);
+      assert(same === 'known', `subs: ${same}`);
+      await ev(`best.removeSub(${JSON.stringify(id)}, true)`);
+    });
+  }
+
   // ------------------------------------------------------------ connection
   await check('Disconnect stops the core (connection card)', async () => {
     await ev(`best.importText('vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:9?security=none&type=tcp#ui-test')`);

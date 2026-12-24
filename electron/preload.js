@@ -4,7 +4,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const invoke = (ch) => (...args) => ipcRenderer.invoke(ch, ...args);
-const EVENTS = ['state', 'log', 'toast', 'test', 'test-result', 'test-start', 'test-progress', 'stats', 'connections', 'progress'];
+const EVENTS = ['state', 'log', 'toast', 'test', 'test-result', 'test-start', 'test-progress', 'stats', 'connections', 'progress', 'link'];
 
 contextBridge.exposeInMainWorld('best', {
   platform: process.platform === 'darwin' ? 'mac' : 'win', // a few texts, keys and sections differ
@@ -53,6 +53,7 @@ contextBridge.exposeInMainWorld('best', {
   setStoreApps: invoke('uwp:set'),
   runTest: invoke('test:run'),
   cancelTest: invoke('test:cancel'),
+  takeLink: invoke('link:take'),
   saveSub: invoke('sub:save'),
   removeSub: invoke('sub:remove'),
   moveSub: invoke('sub:move'),

@@ -44,6 +44,14 @@
     "appId": "com.best.client",
     "productName": "Best",
     "copyright": "Best",
+    "protocols": [
+      {
+        "name": "Best subscription link",
+        "schemes": [
+          "best"
+        ]
+      }
+    ],
     "directories": {
       "output": "dist",
       "buildResources": "build"

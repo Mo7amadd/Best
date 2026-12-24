@@ -195,6 +195,15 @@ if (page) {
     const text = await ev('document.body.innerText');
     if (/Windows|ویندوز/.test(text)) throw new Error((/.{0,60}(Windows|ویندوز).{0,60}/.exec(text) || [''])[0]);
   });
+  await check(false, 'a best:// link opens the subscription editor filled in', async () => {
+    const sub = 'https://sub.example.com/abc';
+    sh('/usr/bin/open', ['-a', appDir, `best://install-sub?url=${encodeURIComponent(sub)}&name=link-test`]);
+    const values = () => ev(`[...document.querySelectorAll('.drawer:not(.out) input')].slice(0, 2).map((i) => i.value).join(' ')`);
+    for (let i = 0; i < 40 && !(await values()); i++) await wait(250);
+    const got = await values();
+    await ev(`document.querySelector('.drawer:not(.out) .drawer-foot button')?.click()`); // Cancel
+    if (got !== `link-test ${sub}`) throw new Error(`editor: ${got || 'did not open'}`);
+  });
   const full = trySh('/usr/sbin/screencapture', ['-x', path.join(OUT, 'screen.png')], 20000);
   result(false, 'picture of the whole screen (window buttons, menu bar icon)', full.ok && fs.existsSync(path.join(OUT, 'screen.png')), full.out);
 

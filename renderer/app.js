@@ -4,7 +4,7 @@ import { h, mount, icon, toast, ltr } from './dom.js';
 import { t, setLanguage, num, IS_MAC } from './i18n.js';
 import { renderServers, onTestResult, fitConnStats, importResult } from './pages/servers.js';
 import { acceptDroppedFiles } from './pages/ovpn.js';
-import { renderSubs } from './pages/subs.js';
+import { renderSubs, takeLink } from './pages/subs.js';
 import { renderRouting } from './pages/routing.js';
 import { renderLogs, appendLog } from './pages/logs.js';
 import { renderConnections, paintConnections, leaveConnections } from './pages/connections.js';
@@ -330,6 +330,7 @@ async function boot() {
   acceptDroppedFiles(importResult);
 
   api.on('state', applyState);
+  api.on('link', takeLink);
   api.on('log', (entry) => {
     ui.logs.push(entry);
     if (ui.logs.length > 2000) ui.logs.splice(0, ui.logs.length - 2000);
@@ -381,6 +382,7 @@ async function boot() {
     onTestResult(r.id);
   });
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { if (S.settings.theme === 'system') applyTheme(S.settings); });
+  takeLink(); // a link that started Best
 }
 
 boot();

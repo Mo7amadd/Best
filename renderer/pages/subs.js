@@ -10,11 +10,12 @@ import { sortable } from '../drag.js';
 const SUB_ERRORS = ['FILTER_EMPTY', 'HWID_LIMIT', 'HWID_REQUIRED', 'INSECURE_REDIRECT', 'NO_VALID_SERVERS'];
 const subError = (e) => (e === 'EMPTY' ? t('emptySub') : SUB_ERRORS.includes(e) ? t(e) : e);
 
-export function openSubEditor(id) {
+/** `preset`: the address and name of a new subscription that came from a link. */
+export function openSubEditor(id, preset) {
   const existing = id ? S.subs.find((s) => s.id === id) : null;
   const draft = existing
     ? { ...existing }
-    : { name: '', url: '', userAgent: '', autoUpdateHours: 0, enabled: true };
+    : { name: '', url: '', userAgent: '', autoUpdateHours: 0, enabled: true, ...preset };
   const d = drawer({ title: existing ? t('sub_edit') : t('sub_new'), width: 520 });
   const err = h('div', { class: 'ed-error', hidden: true });
 
@@ -75,7 +76,27 @@ export function openSubEditor(id) {
     h('span', { class: 'grow' }),
     button(t('save'), { onClick: () => save(false) }),
     button(`${t('save')} + ${t('update')}`, { variant: 'primary', icon: 'refresh', onClick: () => save(true) }));
-  urlInput.focus();
+  urlInput.focus(); // never a button: Enter pressed in the browser a moment ago must not add a link
+  return d;
+}
+
+let linkEditor = null;
+/**
+ * Best was opened by a link on a web page (best://install-sub?…): the editor opens filled in and
+ * the user decides. One already in the list is only fetched again.
+ */
+export async function takeLink() {
+  const link = await api.takeLink();
+  if (!link) return;
+  if (linkEditor) { linkEditor.close(); linkEditor = null; }
+  const known = S.subs.find((s) => s.url === link.url);
+  if (!known) { linkEditor = openSubEditor(null, link); return; }
+  ui.group = known.id;
+  localSet('group', known.id);
+  go('servers');
+  const [r] = await api.updateSubs([known.id]);
+  if (r && r.ok) toast(t('t_subUpdated', { name: known.name, n: num(r.count) }), 'success');
+  else if (r) toast(t('t_subFailed', { name: known.name, e: subError(r.error) }), 'error', 7000);
 }
 
 async function removeSub(sub) {
