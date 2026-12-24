@@ -356,7 +356,8 @@ async function testAll(kind = 'real', only = null) {
   if (!list.length) return;
   const parts = TEST_PARTS[kind] || ['delay'];
   const RES = { delay: S.delays, udp: S.udps, speed: S.speeds };
-  S.ui.metric = kind === 'all' ? 'all' : parts[0];
+  // The delay test after an update keeps the UDP and speed of a full test in view.
+  if (!(only && S.ui.metric === 'all' && parts[0] === 'delay')) S.ui.metric = kind === 'all' ? 'all' : parts[0];
   save('ui');
   const run = { kind, part: parts[0], stop: false };
   S.testing = run;
@@ -655,8 +656,6 @@ async function downloadSub(sub) {
       return S.servers.filter((s) => s.subId === sub.id).length;
     }
     const m = mergeSub(sub, servers, S.servers, S.ui.selected);
-    // Test results move over to the same configs (same connection details) in the new list.
-    for (const [from, to] of m.moved) for (const map of [S.delays, S.speeds, S.udps]) if (map[from] !== undefined && map[from] !== 'test') map[to] = map[from];
     S.servers = m.servers;
     S.ui.selected = m.selected;
     save('servers');

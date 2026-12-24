@@ -164,15 +164,26 @@ export async function fetchSub(sub, settings, connected) {
 }
 
 /**
- * Puts a subscription's new configs in place of its old ones. Returns the new list, the chosen
- * config's id (the same connection details keep the choice) and which old ids became which new ones.
+ * Puts a subscription's new configs in place of its old ones. A config that was there before (the
+ * same connection details) keeps its id: the choice, its test results (also of a test that is
+ * running), the connection in use and the groups and chains it is part of all go by the id.
+ * Returns the new list and the chosen config's id.
  */
 export function mergeSub(sub, servers, list, selected) {
   const key = Core.links.serverKey;
   const before = list.filter((s) => s.subId === sub.id);
-  const old = new Map(before.map((s) => [key(s), s.id]));
-  const moved = new Map();
-  for (const s of servers) { const id = old.get(key(s)); if (id) moved.set(id, s.id); }
+  const old = new Map();
+  for (const s of before) old.set(key(s), [...(old.get(key(s)) || []), s]);
+  // Details can be shared by several configs: the one with the same name first, then in their order.
+  const left = new Map([...old].map(([k, list]) => [k, [...list]]));
+  const keep = (s, same) => {
+    const list = left.get(key(s)) || [];
+    const at = list.findIndex(same);
+    if (at < 0) return false;
+    s.id = list.splice(at, 1)[0].id;
+    return true;
+  };
+  for (const s of servers.filter((x) => !keep(x, (o) => o.remark === x.remark))) keep(s, () => true);
   {
     // New / kept / removed against the list before, then the panel's usage and expiry.
     const now = new Set(servers.map(key));
@@ -187,7 +198,6 @@ export function mergeSub(sub, servers, list, selected) {
   }
   const next = [...list.filter((s) => s.subId !== sub.id), ...servers].slice(0, MAX_SERVERS);
   const was = before.find((s) => s.id === selected);
-  let chosen = was ? moved.get(old.get(key(was))) || selected : selected;
-  if (!next.some((s) => s.id === chosen)) chosen = servers[0].id;
-  return { servers: next, selected: chosen, moved };
+  const chosen = next.find((s) => s.id === selected) || (was && servers.find((s) => key(s) === key(was))) || servers[0];
+  return { servers: next, selected: chosen.id };
 }
