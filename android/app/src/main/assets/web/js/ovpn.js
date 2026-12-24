@@ -97,7 +97,7 @@ export function createOvpn(ctx) {
       h('input', { type, class: 'ltr', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'go', value: sh.d[k], 'data-key': `ov-${k}`,
         onInput: (e) => { sh.d[k] = e.target.value; sh.err = ''; render(); },
         onKeyDown: (e) => { if (e.key === 'Enter' && ready) { e.preventDefault(); saveLogin(sh); } } }));
-    return { title: t('ovpn_login'), body: [
+    return { title: t(sh.login ? 'ovpn_login' : 'ovpn_keyPassword'), body: [
       h('small', { class: 'upd-hint' }, t('ovpn_login_d', { name: nameOf(s) })),
       sh.err ? h('div', { class: 'note bad', role: 'alert' }, icon('alert', 18, 1.9), h('span', null, sh.err)) : null,
       sh.login ? input('username', t('f_username'), 'text') : null,
