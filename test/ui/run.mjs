@@ -45,7 +45,10 @@ async function connect(match) {
           else if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
           else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') errors.push(msg.params.args.map((a) => a.value ?? a.description).join(' '));
         });
-        const send = (method, params = {}) => new Promise((r) => { const n = ++id; pending.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
+        // Best closed (or crashed): nothing will answer any more, so whoever waits is told at once.
+        const gone = { error: { message: 'Best is closed' } };
+        ws.addEventListener('close', () => { for (const r of pending.values()) r(gone); pending.clear(); });
+        const send = (method, params = {}) => new Promise((r) => { if (ws.readyState !== WebSocket.OPEN) { r(gone); return; } const n = ++id; pending.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
         await send('Runtime.enable');
         const ev = async (expr) => {
           for (let attempt = 0; ; attempt++) {
