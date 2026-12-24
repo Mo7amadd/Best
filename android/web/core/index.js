@@ -43,6 +43,7 @@ module.exports = {
     buildSession: android.buildAndroidSession,
     buildTestConfig: android.buildTestConfig,
     serverNames: android.serverNamesOf,
+    plainTcp: android.plainTcp,
     needsSingBox: android.needsSingBox,
   },
 };

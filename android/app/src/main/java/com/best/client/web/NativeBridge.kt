@@ -52,6 +52,8 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
     private val main = Handler(Looper.getMainLooper())
     private val io: ExecutorService = Executors.newFixedThreadPool(2) { r -> Thread(r, "best-io") }
     private val tests: ExecutorService = Executors.newFixedThreadPool(TEST_THREADS) { r -> Thread(r, "best-test") }
+    /** TCP pings and reachability checks: light, so they never wait behind the tests that start a core. */
+    private val checks: ExecutorService = Executors.newFixedThreadPool(CHECK_THREADS) { r -> Thread(r, "best-check") }
     /** Speed tests one at a time (they share the phone's bandwidth); downloads one at a time. */
     private val speedLine: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "best-speed") }
     private val downloads: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "best-download") }
@@ -205,6 +207,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         downloadCancel.set(true)
         io.shutdownNow()
         tests.shutdownNow()
+        checks.shutdownNow()
         speedLine.shutdownNow()
         downloads.shutdownNow()
         events = null
@@ -287,21 +290,16 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         }
     }
 
-    /** Time to open a TCP connection to the server (name lookup not counted); -1 when it fails. */
+    /** Time to open a TCP connection to the server (name lookup not counted), with the reason when it fails. */
     private fun tcping(a: JSONObject, r: Reply) {
         val host = a.getString("host")
         val port = a.getInt("port")
         require(host.length in 1..253 && port in 1..65535) { "BAD_ARGUMENTS" }
         val timeout = a.optInt("timeout", 5000).coerceIn(500, 10_000)
-        tests.execute {
+        checks.execute {
             var why = ""
             val ms = try {
-                val addr = java.net.InetAddress.getByName(host)
-                java.net.Socket().use { s ->
-                    val t0 = android.os.SystemClock.elapsedRealtime()
-                    s.connect(java.net.InetSocketAddress(addr, port), timeout)
-                    android.os.SystemClock.elapsedRealtime() - t0
-                }
+                com.best.client.net.Reach.open(host, port, timeout)
             } catch (e: Exception) {
                 why = reasonOf(e)
                 -1L
@@ -399,7 +397,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         val config = checkedConfig(a)
         val url = a.optString("url").ifBlank { DEFAULT_SPEED_URL }
         require(url.startsWith("https://") || url.startsWith("http://")) { "BAD_URL" }
-        val seconds = a.optInt("seconds", 8)
+        val seconds = a.optInt("seconds", 5)
         val core = coreOf(a)
         speedCancel.set(false)
         speedLine.execute {
@@ -691,7 +689,8 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         private const val MAX_CONFIG = 2 * 1024 * 1024
         private const val MAX_SHARED = 1024 * 1024
         private const val MAX_APPS = 600
-        private const val TEST_THREADS = 8
+        private const val TEST_THREADS = 32 // how many run at a time is the page's choice (Settings › Tests)
+        private const val CHECK_THREADS = 32
         private const val DEFAULT_TEST_URL = "https://www.gstatic.com/generate_204"
         private const val DEFAULT_SPEED_URL = "https://speed.cloudflare.com/__down?bytes=25000000"
         private const val MAX_FILE = 8 * 1024 * 1024

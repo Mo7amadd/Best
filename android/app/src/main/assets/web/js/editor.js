@@ -89,8 +89,7 @@ export function createEditor(ctx) {
     if (e.id) {
       const i = S.servers.findIndex((s) => s.id === e.id);
       if (i >= 0) S.servers[i] = server; else S.servers.push(server);
-      delete S.delays[e.id];
-      delete S.speeds[e.id];
+      for (const map of [S.delays, S.speeds, S.udps]) delete map[e.id];
     } else {
       S.servers.push(server);
       if (!S.ui.selected) S.ui.selected = server.id;

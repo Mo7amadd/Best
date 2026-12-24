@@ -394,6 +394,14 @@ function buildTestConfig(server, settings, ips = {}, ctx = {}) {
   return { core: 'xray', config };
 }
 
+/** Is this server reached with an ordinary TCP connection from the phone, so that a quick check can rule it out before its test? */
+function plainTcp(s, subs = []) {
+  const sub = s.subId ? subs.find((x) => x.id === s.subId) : null;
+  if (!s.address || !s.port || s.via || (sub && sub.via) || s.plugin) return false;
+  if (['kcp', 'quic'].includes(s.network) || (s.alpn || []).includes('h3')) return false;
+  return ['vmess', 'vless', 'trojan', 'shadowsocks', 'socks', 'http', 'anytls', 'naive'].includes(s.protocol);
+}
+
 /** Whether connecting to `server` starts sing-box. */
 function needsSingBox(server, settings = {}, ctx = {}) {
   if (!server || server.protocol === 'custom') return false;
@@ -404,4 +412,4 @@ function needsSingBox(server, settings = {}, ctx = {}) {
   return server.protocol !== 'group' && x.needsSingBox(server);
 }
 
-module.exports = { buildAndroidConfig, buildDelayConfig, buildAndroidSession, buildTestConfig, serverNamesOf, needsSingBox, planFor, AndroidConfigError, TUN_TAG };
+module.exports = { buildAndroidConfig, buildDelayConfig, buildAndroidSession, buildTestConfig, serverNamesOf, needsSingBox, plainTcp, planFor, AndroidConfigError, TUN_TAG };

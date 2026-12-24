@@ -179,8 +179,7 @@ export function createMore(ctx) {
     S.subs = ctx.cleanSubs(data.subs);
     S.ui.selected = S.servers.some((s) => s.id === data.activeId) ? data.activeId : (S.servers[0] ? S.servers[0].id : '');
     S.ui.tab = 'all';
-    S.delays = {};
-    S.speeds = {};
+    for (const map of [S.delays, S.speeds, S.udps]) for (const id of Object.keys(map)) delete map[id];
     for (const k of ['settings', 'routing', 'servers', 'subs', 'ui']) save(k);
     closeSheet();
     ctx.applyLook();

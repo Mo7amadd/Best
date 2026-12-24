@@ -41,7 +41,8 @@ const S = {
   spark: [],
   delays: {}, // server id → ms | 'test' | 'fail'
   speeds: {}, // server id → MB/s | 'test' | 'fail'
-  testing: null, // { kind, done, n } while a test runs
+  udps: {}, // server id → ms over UDP | 'test' | 'fail'
+  testing: null, // { kind, part, stop } while a test runs
   query: '', // search text (configs page)
   searching: false,
   edit: null, // the config editor's state
@@ -132,7 +133,7 @@ async function load() {
     S.ui.sortFast = ui.sortFast === true;
     S.ui.appMode = ['all', 'include', 'exclude'].includes(ui.appMode) ? ui.appMode : 'all';
     S.ui.apps = Array.isArray(ui.apps) ? ui.apps.filter((p) => typeof p === 'string' && /^[A-Za-z][\w.]{1,254}$/.test(p)).slice(0, 500) : [];
-    S.ui.metric = ui.metric === 'speed' ? 'speed' : 'delay';
+    S.ui.metric = ['speed', 'udp', 'all'].includes(ui.metric) ? ui.metric : 'delay';
     S.ui.updBeta = ui.updBeta === true;
     S.ui.updAuto = ui.updAuto !== false;
     S.ui.updWifi = ui.updWifi !== false;
@@ -210,11 +211,25 @@ function visibleServers() {
   const q = S.searching ? S.query.trim().toLowerCase() : '';
   if (q) list = list.filter((s) => `${nameOf(s)} ${s.address || ''} ${protoOf(s)} ${Core.links.transportLabel(s)}`.toLowerCase().includes(q));
   if (!S.ui.sortFast) return list;
-  const speed = S.ui.metric === 'speed';
-  const score = speed
-    ? (s) => (typeof S.speeds[s.id] === 'number' ? -S.speeds[s.id] : S.speeds[s.id] === 'fail' ? 1e9 : 1e8)
-    : (s) => (typeof S.delays[s.id] === 'number' ? S.delays[s.id] : S.delays[s.id] === 'fail' ? 1e9 : 1e8);
+  const score = scoreBy();
   return list.slice().sort((a, b) => score(a) - score(b));
+}
+
+/** The results the list shows now, by server id (after a full test: the delay, with the rest under it). */
+const shownResults = () => ({ speed: S.speeds, udp: S.udps }[S.ui.metric] || S.delays);
+
+/** For sorting, the best config lowest: by the shown result; after a full test the quickest download, then the shortest delay. */
+function scoreBy() {
+  const map = shownResults();
+  const plain = (v) => (typeof v === 'number' ? v : v === 'fail' ? 1e9 : 1e8);
+  if (S.ui.metric === 'speed') return (s) => (typeof map[s.id] === 'number' ? -map[s.id] : plain(map[s.id]));
+  if (S.ui.metric === 'all') return (s) => (typeof S.speeds[s.id] === 'number' ? -S.speeds[s.id] : plain(map[s.id]));
+  return (s) => plain(map[s.id]);
+}
+
+/** Forgets the test results of these configs (all of them without `ids`). */
+function forgetResults(ids = null) {
+  for (const map of [S.delays, S.speeds, S.udps]) for (const id of ids || Object.keys(map)) delete map[id];
 }
 
 function rate(bps) {
@@ -358,43 +373,75 @@ function select(id) {
   if (S.vpn.phase === 'connected') connect();
 }
 
+const TEST_PARTS = { all: ['delay', 'udp', 'speed'], udp: ['udp'], speed: ['speed'] }; // the others: delay
+const PART_NAME = { delay: 'delay', udp: 'UDP', speed: 'speed' };
+const CHECKS = 32; // quick reachability checks at a time
+const REACH_MS = 3000; // a TCP handshake: long enough for one lost packet to be sent again
+
+/** At most `n` of the given functions run at a time; the others wait for their turn. */
+function limiter(n) {
+  let free = n;
+  const waiting = [];
+  return async (fn) => {
+    if (free > 0) free--; else await new Promise((r) => waiting.push(r));
+    try { return await fn(); } finally {
+      const next = waiting.shift();
+      if (next) next(); else free++;
+    }
+  };
+}
+
 /**
  * Tests the configs of the current list, all from Best directly (it is outside the VPN), so a
  * running connection is not disturbed:
  *  - "real":  an HTTP request through each config (what using it feels like)
  *  - "tcp":   only how fast the server's port answers (quick; says nothing about the proxy)
- *  - "udp":   one NTP question over UDP through the config (calls, games, QUIC)
+ *  - "udp":   a question over UDP through the config (calls, games, QUIC)
  *  - "speed": a download through each config, one after another (they share the bandwidth)
+ *  - "all":   delay of every config, UDP of the working ones, then their speed, the quickest first
+ * A server whose port does not open is failed at once, without starting a core for it.
  */
 async function testAll(kind = 'real', only = null) {
   if (S.testing) return;
-  const speed = kind === 'speed';
-  const results = speed ? S.speeds : S.delays;
   const list = only || visibleServers();
   if (!list.length) return;
-  S.ui.metric = speed ? 'speed' : 'delay';
+  const parts = TEST_PARTS[kind] || ['delay'];
+  const RES = { delay: S.delays, udp: S.udps, speed: S.speeds };
+  S.ui.metric = kind === 'all' ? 'all' : parts[0];
   save('ui');
-  for (const s of list) results[s.id] = 'test';
-  const run = { kind, done: 0, n: list.length, stop: false };
+  const run = { kind, part: parts[0], stop: false };
   S.testing = run;
+  const t0 = Date.now();
+  for (const s of list) { for (const p of parts) delete RES[p][s.id]; RES[parts[0]][s.id] = 'test'; }
   render();
-  const queue = [...list];
-  const width = { tcp: 12, real: Math.max(1, Math.min(32, Number(S.settings.testConcurrency) || 6)), udp: 3, speed: 1 }[kind] || 4;
+  const real = Math.max(1, Math.min(32, Number(S.settings.testConcurrency) || 8));
+  const width = { delay: kind === 'tcp' ? CHECKS : real, udp: Math.min(8, real), speed: 1 };
   // The Logs page gets the whole test (as on Windows): how it runs, each config with the reason
   // of a failure, and a summary.
-  const target = { real: S.settings.testUrl, speed: S.settings.speedTestUrl, udp: S.settings.udpTestTarget }[kind];
-  logApp('info', `test ${kind}: ${list.length} config(s)${target ? `, ${String(target).slice(0, 120)}` : ''}, timeout ${S.settings.testTimeout} ms, ${width} at once`);
-  const reasons = new Map();
+  const target = { delay: kind === 'tcp' ? 'the server address' : S.settings.testUrl, udp: S.settings.udpTestTarget, speed: S.settings.speedTestUrl };
+  logApp('info', `test ${kind}: ${list.length} config(s), ${parts.map((p) => `${PART_NAME[p]}: ${String(target[p]).slice(0, 120)}, ${width[p]} at once`).join('; ')}, timeout ${S.settings.testTimeout} ms`);
+  const reasons = new Map(); // "part id" → why it failed
   // Xray's messages start with the request ('Get "https://…": '): only the reason is kept.
-  const failed = (s, r, fallback = 'failed') => { reasons.set(s.id, String((r && r.error) || fallback).replace(/^\w+ "[^"]*": /, '').slice(0, 120)); return 'fail'; };
-  const one = async (s) => {
-    // VLESS / Trojan without TLS or REALITY at an internet address: not tested through (its
-    // password or id would cross the internet in the clear), marked failed with its reason, unless
-    // Settings › Tests allows it. The config in use is tested anyway: it carries that traffic already.
-    if (kind !== 'tcp' && !S.settings.testInsecure && s.id !== inUseId() && Core.xray.isInsecure(s)) return failed(s, null, 'unencrypted (not tested)');
+  const failed = (part, s, r, fallback = 'failed') => { reasons.set(`${part} ${s.id}`, String((r && r.error) || fallback).replace(/^\w+ "[^"]*": /, '').slice(0, 120)); return 'fail'; };
+  const shown = (part, v) => (part === 'speed' ? `${Number(v).toFixed(2)} MB/s` : `${v} ms`);
+  const refused = (s) => (kind !== 'tcp' && !S.settings.testInsecure && s.id !== inUseId() && Core.xray.isInsecure(s) ? 'unencrypted (not tested)' : '');
+
+  const check = limiter(CHECKS);
+  /** Why this server is certainly out of reach; '' when it answers or when that cannot be told. */
+  const deadReason = (s) => (!Core.android.plainTcp(s, S.subs) ? '' : check(async () => {
+    if (run.stop) return '';
+    const timeout = Math.min(REACH_MS, S.settings.testTimeout);
+    const r = await Promise.race([
+      call('net.tcping', { host: s.address, port: Number(s.port), timeout }).catch(() => null),
+      new Promise((done) => setTimeout(done, timeout + 1500, null)), // the name lookup alone may take long
+    ]);
+    return !r || r.ms >= 0 || r.error === 'name not found' ? '' : r.error || 'failed';
+  }));
+
+  const one = async (part, s) => {
     if (kind === 'tcp') {
       const r = await call('net.tcping', { host: s.address, port: Number(s.port), timeout: S.settings.testTimeout });
-      return r && r.ms >= 0 ? Math.max(1, r.ms) : failed(s, r);
+      return r && r.ms >= 0 ? Math.max(1, r.ms) : failed(part, s, r);
     }
     let built;
     try {
@@ -405,45 +452,65 @@ async function testAll(kind = 'real', only = null) {
     }
     const config = JSON.stringify(built.config);
     const core = built.core;
-    if (speed) {
-      const r = await call('probe.speed', { config, core, url: S.settings.speedTestUrl, seconds: 6 });
-      return r && r.mbps > 0 ? r.mbps : failed(s, r);
+    if (part === 'speed') {
+      const r = await call('probe.speed', { config, core, url: S.settings.speedTestUrl, seconds: 5 });
+      return r && r.mbps > 0 ? r.mbps : failed(part, s, r);
     }
-    if (kind === 'udp') {
+    if (part === 'udp') {
       const r = await call('probe.udp', { config, core, target: S.settings.udpTestTarget, timeout: S.settings.testTimeout });
-      return r && r.ms > 0 ? r.ms : failed(s, r);
+      return r && r.ms > 0 ? r.ms : failed(part, s, r);
     }
     const r = await call('core.delay', { config, core, url: S.settings.testUrl, timeout: S.settings.testTimeout });
-    return r && r.ms > 0 ? r.ms : failed(s, r);
+    return r && r.ms > 0 ? r.ms : failed(part, s, r);
   };
-  const shown = (v) => (kind === 'speed' ? `${Number(v).toFixed(2)} MB/s` : `${v} ms`);
-  const worker = async () => {
-    for (let s = queue.shift(); s && !run.stop; s = queue.shift()) {
-      try {
-        const v = await one(s);
+
+  const runPart = async (part, todo) => {
+    run.part = part;
+    const results = RES[part];
+    for (const s of todo) results[s.id] = 'test';
+    render();
+    const slot = limiter(width[part]);
+    const quick = kind !== 'tcp' && part === parts[0]; // later parts only have configs that worked
+    await Promise.all(todo.map(async (s) => {
+      // VLESS / Trojan without TLS or REALITY at an internet address: not tested through (its
+      // password or id would cross the internet in the clear), marked failed with its reason, unless
+      // Settings › Tests allows it. The config in use is tested anyway: it carries that traffic already.
+      const out = refused(s) || (quick ? await deadReason(s) : '');
+      await (out ? (fn) => fn() : slot)(async () => { // nothing to run for a failed one: it does not wait for its turn
+        if (run.stop) return;
+        let v;
+        try { v = out ? failed(part, s, null, out) : await one(part, s); } catch (e) { v = failed(part, s, null, (e && (e.code || e.message)) || 'failed'); }
+        if (run.stop && v === 'fail') v = undefined; // cut off, not measured
         if (v === undefined) delete results[s.id]; else results[s.id] = v;
-      } catch (e) { results[s.id] = failed(s, null, (e && (e.code || e.message)) || 'failed'); }
-      const v = results[s.id];
-      if (v !== undefined) logApp(v === 'fail' ? 'warning' : 'info', `test ${kind} ${Core.util.cleanText(nameOf(s), 60)}: ${v === 'fail' ? `failed (${reasons.get(s.id) || 'failed'})` : shown(v)}`);
-      run.done++;
-      render();
-    }
+        if (v !== undefined) logApp(v === 'fail' ? 'warning' : 'info', `test ${kind} ${Core.util.cleanText(nameOf(s), 60)}: ${parts.length > 1 ? `${PART_NAME[part]} ` : ''}${v === 'fail' ? `failed (${reasons.get(`${part} ${s.id}`) || 'failed'})` : shown(part, v)}`);
+        render();
+      });
+    }));
+    // Stopped: configs that were not reached lose their spinner.
+    for (const s of todo) if (results[s.id] === 'test') delete results[s.id];
   };
-  await Promise.all(Array.from({ length: Math.min(width, list.length) }, worker));
-  {
-    // Summary: how many worked, the best and the middle one, and why the others failed.
-    const good = list.filter((s) => typeof results[s.id] === 'number').sort((a, b) => (speed ? results[b.id] - results[a.id] : results[a.id] - results[b.id]));
-    const bad = list.filter((s) => results[s.id] === 'fail');
-    const why = {};
-    for (const s of bad) { const r = reasons.get(s.id) || 'failed'; why[r] = (why[r] || 0) + 1; }
-    const top = Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, n]) => `${r} ×${n}`).join(', ');
-    const mid = good.length ? results[good[Math.floor((good.length - 1) / 2)].id] : 0;
-    logApp(bad.length && !good.length ? 'warning' : 'info', `test ${kind} ${run.stop ? 'stopped' : 'done'}: ${good.length} working, ${bad.length} failed` +
-      (good.length ? `, best ${Core.util.cleanText(nameOf(good[0]), 60)} ${shown(results[good[0].id])}, median ${shown(mid)}` : '') +
-      (top ? `; failures: ${top}` : ''));
+
+  await runPart(parts[0], list);
+  for (const part of parts.slice(1)) {
+    if (run.stop) break;
+    await runPart(part, list.filter((s) => typeof S.delays[s.id] === 'number').sort((a, b) => S.delays[a.id] - S.delays[b.id]));
   }
-  // Stopped: configs that were not reached lose their spinner.
-  for (const s of list) if (results[s.id] === 'test') delete results[s.id];
+
+  // Summary: how many worked, the best and the middle one, and why the others failed.
+  let any = false;
+  const sums = parts.map((part) => {
+    const results = RES[part];
+    const good = list.filter((s) => typeof results[s.id] === 'number').sort((a, b) => (part === 'speed' ? results[b.id] - results[a.id] : results[a.id] - results[b.id]));
+    const bad = list.filter((s) => results[s.id] === 'fail');
+    any = any || good.length > 0;
+    const why = {};
+    for (const s of bad) { const r = reasons.get(`${part} ${s.id}`) || 'failed'; why[r] = (why[r] || 0) + 1; }
+    const top = Object.entries(why).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, n]) => `${r} ×${n}`).join(', ');
+    return `${parts.length > 1 ? `${PART_NAME[part]}: ` : ''}${good.length} working, ${bad.length} failed` +
+      (good.length ? `, best ${Core.util.cleanText(nameOf(good[0]), 60)} ${shown(part, results[good[0].id])}, median ${shown(part, results[good[Math.floor((good.length - 1) / 2)].id])}` : '') +
+      (top ? `; failures: ${top}` : '');
+  });
+  logApp(any ? 'info' : 'warning', `test ${kind} ${run.stop ? 'stopped' : 'done'} in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${sums.join(' | ')}`);
   if (S.testing === run) S.testing = null;
   render();
   if (S.ui.sortFast) listToTop();
@@ -457,12 +524,12 @@ function listToTop() {
 
 /** Configs of the list whose last test failed are removed (a subscription's return with its next update). */
 function deleteFailed(list = visibleServers(), quiet = false) {
-  const map = S.ui.metric === 'speed' ? S.speeds : S.delays;
+  const map = shownResults();
   const ids = new Set(list.filter((s) => map[s.id] === 'fail').map((s) => s.id));
   if (!ids.size) { if (!quiet) showToast(t('nothingToDelete')); return 0; }
   S.servers = S.servers.filter((s) => !ids.has(s.id));
   if (ids.has(S.ui.selected)) S.ui.selected = '';
-  for (const id of ids) { delete S.delays[id]; delete S.speeds[id]; }
+  forgetResults(ids);
   save('servers');
   save('ui');
   showToast(t('deletedN', { n: num(ids.size) }));
@@ -500,7 +567,7 @@ function deleteInsecure() {
   if (!ids.size) return showToast(t('nothingToDelete'));
   S.servers = S.servers.filter((s) => !ids.has(s.id));
   if (ids.has(S.ui.selected)) S.ui.selected = '';
-  for (const id of ids) { delete S.delays[id]; delete S.speeds[id]; }
+  forgetResults(ids);
   save('servers');
   save('ui');
   logApp('info', `${ids.size} unencrypted config(s) removed`);
@@ -535,14 +602,14 @@ async function afterSubUpdate(sub) {
 function stopTests() {
   if (!S.testing) return;
   S.testing.stop = true;
-  if (S.testing.kind === 'speed') call('probe.cancel').catch(() => {});
+  if (S.testing.part === 'speed') call('probe.cancel').catch(() => {});
   render();
 }
 
 function useFastest() {
-  const speed = S.ui.metric === 'speed';
-  const map = speed ? S.speeds : S.delays;
-  const best = visibleServers().filter((s) => typeof map[s.id] === 'number').sort((a, b) => (speed ? map[b.id] - map[a.id] : map[a.id] - map[b.id]))[0];
+  const map = shownResults();
+  const score = scoreBy();
+  const best = visibleServers().filter((s) => typeof map[s.id] === 'number').sort((a, b) => score(a) - score(b))[0];
   closeSheet();
   if (best) select(best.id);
 }
@@ -701,8 +768,11 @@ async function downloadSub(sub) {
     // Keep the selection on the same config after an update (same connection details).
     const old = S.servers.find((s) => s.id === S.ui.selected && s.subId === sub.id);
     // Test results move over to the same configs (same connection details) in the new list.
-    const prevDelay = new Map(S.servers.filter((s) => s.subId === sub.id && S.delays[s.id] !== undefined).map((s) => [Core.links.serverKey(s), S.delays[s.id]]));
-    for (const s of servers) { const d = prevDelay.get(Core.links.serverKey(s)); if (d !== undefined && d !== 'test') S.delays[s.id] = d; }
+    const prevIds = new Map(S.servers.filter((s) => s.subId === sub.id).map((s) => [Core.links.serverKey(s), s.id]));
+    for (const s of servers) {
+      const id = prevIds.get(Core.links.serverKey(s));
+      if (id) for (const map of [S.delays, S.speeds, S.udps]) if (map[id] !== undefined && map[id] !== 'test') map[s.id] = map[id];
+    }
     {
       // New / kept / removed against the list before, then the panel's usage and expiry.
       const before = new Set(S.servers.filter((s) => s.subId === sub.id).map(Core.links.serverKey));
@@ -852,8 +922,7 @@ function removeSub(sub) {
 function removeServer(id) {
   S.servers = S.servers.filter((s) => s.id !== id);
   if (S.ui.selected === id) S.ui.selected = '';
-  delete S.delays[id];
-  delete S.speeds[id];
+  forgetResults([id]);
   save('servers');
   save('ui');
   closeSheet();
@@ -1047,19 +1116,29 @@ function moveSub(id, target, after) {
   save('subs');
 }
 
+/** One result: its spinner while it is measured, failed, or the value with its dot. */
+function resultParts(v, good, text) {
+  if (v === 'test') return h('span', { class: 'mini-spin' });
+  if (v === 'fail') return [h('span', { class: 'dot bad' }), t('fail')];
+  return typeof v === 'number' ? [h('span', { class: `dot ${good(v) ? '' : 'fair'}` }), text(v)] : null;
+}
+const msText = (v) => `${num(v)} ms`;
+const speedText = (v) => `${num(v, v < 10 ? 2 : 1)} MB/s`;
+
 function delayCell(s) {
-  if (S.ui.metric === 'speed') {
-    const v = S.speeds[s.id];
-    if (v === 'test') return h('span', { class: 'delay mono' }, h('span', { class: 'mini-spin' }));
-    if (v === 'fail') return h('span', { class: 'delay mono' }, h('span', { class: 'dot bad' }), t('fail'));
-    if (typeof v === 'number') return h('span', { class: 'delay mono ltr' }, h('span', { class: `dot ${v >= 1 ? '' : 'fair'}` }), `${num(v, v < 10 ? 2 : 1)} MB/s`);
-    return h('span', { class: 'delay' });
-  }
-  const d = S.delays[s.id];
-  if (d === 'test') return h('span', { class: 'delay mono' }, h('span', { class: 'mini-spin' }));
-  if (d === 'fail') return h('span', { class: 'delay mono' }, h('span', { class: 'dot bad' }), t('fail'));
-  if (typeof d === 'number') return h('span', { class: 'delay mono ltr' }, h('span', { class: `dot ${d < 250 ? '' : 'fair'}` }), `${num(d)} ms`);
-  return h('span', { class: 'delay' });
+  const v = shownResults()[s.id];
+  const main = S.ui.metric === 'speed' ? resultParts(v, (x) => x >= 1, speedText) : resultParts(v, (x) => x < 250, msText);
+  const cell = h('span', { class: `delay mono ${typeof v === 'number' ? 'ltr' : ''}` }, main);
+  if (S.ui.metric !== 'all' || typeof v !== 'number') return cell;
+  // After a full test: UDP and speed under the delay, as they come in.
+  const u = S.udps[s.id];
+  const sp = S.speeds[s.id];
+  const waits = u === 'test' || sp === 'test';
+  return h('span', { class: 'delay-two' }, cell,
+    h('span', { class: 'delay-more mono ltr' },
+      typeof sp === 'number' ? speedText(sp) : sp === 'fail' ? h('span', { class: 'none' }, 'MB/s') : null,
+      typeof u === 'number' || u === 'fail' ? h('span', { class: u === 'fail' ? 'none' : '', 'aria-label': u === 'fail' ? t('udpNone') : 'UDP' }, 'UDP') : null,
+      waits ? h('span', { class: 'mini-spin tiny' }) : null));
 }
 
 const LIST_STEP = 120;
@@ -1524,6 +1603,7 @@ function viewSheet() {
       h('span', { class: 'badge-icon' }, icon(ic, 19, 1.8)),
       h('span', { class: 'item-main' }, h('b', null, label), h('small', null, fn ? hint : t('soon'))));
     body = [
+      opt('checklist', t('testFull'), t('testFullHint'), () => { closeSheet(); testAll('all'); }),
       opt('bolt', t('testReal'), t('testRealHint'), () => { closeSheet(); testAll('real'); }),
       opt('gauge', t('testTcp'), t('testTcpHint'), () => { closeSheet(); testAll('tcp'); }),
       opt('download', t('testSpeed'), t('testSpeedHint'), () => { closeSheet(); testAll('speed'); }),
@@ -1532,7 +1612,7 @@ function viewSheet() {
         h('button', { class: 'item', onClick: () => { S.ui.sortFast = !S.ui.sortFast; save('ui'); render(); if (S.ui.sortFast) listToTop(); } },
           h('div', { class: 'item-main' }, t('sortFastest')), switchEl(S.ui.sortFast)),
         h('button', { class: 'item', onClick: useFastest }, icon('check', 19, 1.8), h('div', { class: 'item-main' }, t('useFastest'))),
-        h('button', { class: 'item', onClick: () => { S.delays = {}; S.speeds = {}; S.ui.metric = 'delay'; save('ui'); closeSheet(); } }, icon('trash', 19, 1.8), h('div', { class: 'item-main' }, t('clearResults')))),
+        h('button', { class: 'item', onClick: () => { forgetResults(); S.ui.metric = 'delay'; save('ui'); closeSheet(); } }, icon('trash', 19, 1.8), h('div', { class: 'item-main' }, t('clearResults')))),
       h('div', { class: 'group' },
         h('button', { class: 'item', onClick: () => { closeSheet(); deleteFailed(); } }, icon('close', 19, 1.8), h('div', { class: 'item-main' }, t('delFailed'))),
         h('button', { class: 'item', onClick: () => { closeSheet(); deleteDuplicates(); } }, icon('copy', 19, 1.8), h('div', { class: 'item-main' }, t('delDup'))),

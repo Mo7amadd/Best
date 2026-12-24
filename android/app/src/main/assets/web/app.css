@@ -158,6 +158,11 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .dot { width: 6px; height: 6px; border-radius: 3px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 .dot.fair { background: var(--fair); box-shadow: 0 0 8px var(--fair); }
 .dot.bad { background: var(--bad); box-shadow: none; }
+.delay-two { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.delay-two .delay { min-width: 0; }
+.delay-more { display: flex; align-items: center; gap: 6px; min-height: 13px; font-size: 10.5px; color: var(--text3); }
+.delay-more .none { opacity: .55; text-decoration: line-through; }
+.mini-spin.tiny { width: 9px; height: 9px; border-width: 1.5px; }
 .mini-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--track); border-top-color: var(--accent); animation: spin .8s linear infinite; }
 
 .empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 50px 30px; text-align: center; }
