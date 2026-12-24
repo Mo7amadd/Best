@@ -1,7 +1,6 @@
 package com.best.client
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -11,10 +10,6 @@ import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
-import android.webkit.RenderProcessGoneDetail
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -26,12 +21,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.webkit.WebViewAssetLoader
-import androidx.webkit.WebViewClientCompat
-import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.best.client.scan.ScanActivity
+import com.best.client.web.BestWebView
 import com.best.client.web.NativeBridge
+import com.best.client.web.SubsJob
 import com.best.client.web.WebAssets
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -87,8 +81,11 @@ class MainActivity : ComponentActivity() {
             })
             return
         }
+        // From here on this page keeps the subscriptions; an update that runs without a window stops first.
+        SubsJob.pageOpened(this)
         val b = NativeBridge(this)
         bridge = b
+        SubsJob.page = b
         val w = createWebView(b)
         web = w
         setContentView(w)
@@ -109,53 +106,13 @@ class MainActivity : ComponentActivity() {
         w.loadUrl(WebAssets.START_URL)
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(b: NativeBridge): WebView {
-        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
-        val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/app/", WebAssets(this))
-            .build()
-        val w = WebView(this)
+        // The page crashed: start over cleanly instead of letting the app die.
+        val w = BestWebView.create(this, b) { recreate() }
         w.setBackgroundColor(ContextCompat.getColor(this, R.color.bg))
         w.isVerticalScrollBarEnabled = false
         w.isHorizontalScrollBarEnabled = false
         w.overScrollMode = WebView.OVER_SCROLL_NEVER
-        w.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            @Suppress("DEPRECATION") allowFileAccessFromFileURLs = false
-            @Suppress("DEPRECATION") allowUniversalAccessFromFileURLs = false
-            @Suppress("DEPRECATION") databaseEnabled = false
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
-            setSupportZoom(false)
-            builtInZoomControls = false
-            displayZoomControls = false
-            mediaPlaybackRequiresUserGesture = true
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            cacheMode = WebSettings.LOAD_NO_CACHE
-            setGeolocationEnabled(false)
-            // Local pages only: Safe Browsing would just send their addresses to Google.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) safeBrowsingEnabled = false
-        }
-        w.webViewClient = object : WebViewClientCompat() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                // Anything that is not one of Best's own files is answered with nothing.
-                return loader.shouldInterceptRequest(request.url)
-                    ?: WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), null)
-            }
-
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
-
-            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-                // The page crashed: start over cleanly instead of letting the app die.
-                recreate()
-                return true
-            }
-        }
-        WebViewCompat.addWebMessageListener(w, "bestNative", setOf(WebAssets.ORIGIN), b)
         return w
     }
 
@@ -239,6 +196,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        SubsJob.pageClosed(bridge)
         bridge?.dispose()
         bridge = null
         web?.let {

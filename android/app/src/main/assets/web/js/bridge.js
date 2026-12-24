@@ -39,4 +39,9 @@ export function on(event, fn) {
   return () => listeners.get(event).delete(fn);
 }
 
+/** A line for the Logs page. */
+export function logApp(level, text) {
+  call('logs.add', { level, text: String(text || '').slice(0, 400) }).catch(() => {});
+}
+
 export const hasNative = Boolean(native);

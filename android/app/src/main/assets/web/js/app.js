@@ -4,7 +4,8 @@
 
 import { h, mount, icon } from '../gen/dom.js';
 import { t, setLang, isRtl, errText, num, LANGS } from './strings.js';
-import { call, on } from './bridge.js';
+import { call, on, logApp } from './bridge.js';
+import { MAX_SERVERS, cleanServers, cleanSubs, httpUrl, fetchSub, mergeSub, dueSubs } from './subs.js';
 import { createEditor } from './editor.js';
 import { createUpdates } from './updates.js';
 import { createMore } from './more.js';
@@ -14,7 +15,6 @@ import { startRemote } from './tv.js';
 const Core = globalThis.BestCore;
 const root = document.getElementById('app');
 
-const MAX_SERVERS = 5000;
 const SPARK_POINTS = 40;
 const PROTO_LABEL = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', shadowsocks: 'Shadowsocks', hysteria2: 'Hysteria2', hysteria: 'Hysteria', tuic: 'TUIC', wireguard: 'WireGuard', socks: 'SOCKS', http: 'HTTP', anytls: 'AnyTLS', naive: 'Naive', masque: 'MASQUE', custom: 'JSON', group: 'Group' };
 
@@ -65,57 +65,6 @@ async function readJson(name) {
     const text = await call('store.read', { name });
     return text ? JSON.parse(text) : null;
   } catch { return null; }
-}
-
-function cleanServers(list) {
-  const out = [];
-  for (const s of Array.isArray(list) ? list : []) {
-    if (out.length >= MAX_SERVERS) break;
-    try { out.push(Core.links.normalizeServer(s)); } catch { /* dropped: not a valid config */ }
-  }
-  return out;
-}
-
-/**
- * A user's name filter: kept only when it is a valid regular expression without the shapes that
- * can take exponential time (as on Windows: a repeated group, back-references).
- */
-function validRegex(v) {
-  const s = Core.util.cleanText(v || '', 200);
-  if (!s) return '';
-  if (/\)\??[*+{]|\\[1-9]|\\k</.test(s)) return '';
-  try { new RegExp(s, 'iu'); return s; } catch { return ''; }
-}
-
-const httpUrl = (v) => { try { const u = new URL(String(v || '').trim()); return /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.toString() : ''; } catch { return ''; } };
-const ID = /^[a-f0-9]{6,40}$/;
-
-/** Subscriptions with the same fields as Best for Windows, so backups move both ways. */
-function cleanSubs(list) {
-  return (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object' && httpUrl(x.url)).slice(0, 100).map((x) => ({
-    id: typeof x.id === 'string' && /^[\w-]{4,40}$/.test(x.id) ? x.id : Core.util.randomId(),
-    name: Core.util.cleanText(x.name || '', 60),
-    autoName: x.autoName === true || !x.name,
-    url: httpUrl(x.url),
-    enabled: x.enabled !== false,
-    userAgent: Core.util.cleanText(x.userAgent || '', 128),
-    compatUa: x.compatUa === true,
-    moreUrls: (Array.isArray(x.moreUrls) ? x.moreUrls : String(x.moreUrls || '').split(/[\s,]+/)).map(httpUrl).filter(Boolean).slice(0, 10),
-    via: ID.test(x.via || '') ? x.via : '',
-    preResolve: Core.preresolve.PRE_RESOLVERS.includes(x.preResolve) ? x.preResolve : '',
-    filter: validRegex(x.filter),
-    exclude: validRegex(x.exclude),
-    // After each update: '' = as "Test after updating" in Settings, 'none', or a test of its configs.
-    afterUpdate: ['none', 'tcp', 'real'].includes(x.afterUpdate) ? x.afterUpdate : '',
-    autoUpdateHours: Number.isInteger(x.autoUpdateHours) && x.autoUpdateHours >= 0 && x.autoUpdateHours <= 720 ? x.autoUpdateHours : 0,
-    updatedAt: Number(x.updatedAt) || Number(x.lastUpdate) || 0,
-    notice: Core.util.cleanText(x.notice || '', 300),
-    supportUrl: httpUrl(x.supportUrl).slice(0, 500),
-    webPageUrl: httpUrl(x.webPageUrl).slice(0, 500),
-    announce: Core.util.cleanText(x.announce || '', 500),
-    infoNodes: (Array.isArray(x.infoNodes) ? x.infoNodes : []).map((n) => Core.util.cleanText(String(n || ''), 120)).filter(Boolean).slice(0, 5),
-    info: x.info && typeof x.info === 'object' ? Core.subscription.parseUserInfo(Object.entries(x.info).map(([k, v]) => `${k}=${v}`).join(';')) : {},
-  }));
 }
 
 async function load() {
@@ -264,9 +213,7 @@ function ago(ts) {
 
 let toastTimer = 0;
 /** One line on the Logs page (source "Best"): what the user was told, and quiet background work. */
-function logApp(level, text) {
-  call('logs.add', { level, text: String(text || '').slice(0, 400) }).catch(() => {});
-}
+
 
 function showToast(text, err = false) {
   if (text !== t('copied')) logApp(err ? 'error' : 'info', text);
@@ -687,117 +634,16 @@ async function downloadSub(sub) {
   S.busy[sub.id] = true;
   render();
   try {
-    const ua = sub.userAgent || S.settings.subUserAgent || '';
-    const direct = !S.settings.subViaProxy;
-    // Panels that limit devices (Remnawave …) get a device id; the native side makes it per panel.
-    const hwid = S.settings.subHwid !== false;
-    const deviceName = String(S.settings.subHwidName || '');
-    // The log names the subscription, never its link (the link is the user's key to the panel).
-    const tag = `subscription ${Core.util.cleanText(sub.name || '', 60) || '-'}`;
-    const res = await call('net.fetch', { url: sub.url, userAgent: ua, direct, hwid, deviceName });
-    let size = String(res.body || '').length;
-    const first = Core.subscription.parseContent(res.body, { subId: sub.id });
-    let all = first.servers || [];
-    // Links that could not be read: when nothing else came, that is the reason shown.
-    let errors = (first.errors || []).length;
-    // Extra links of the same subscription: their configs join this list.
-    for (const extra of sub.moreUrls || []) {
-      try {
-        const more = await call('net.fetch', { url: extra, userAgent: ua, direct, hwid, deviceName });
-        const parsed = Core.subscription.parseContent(more.body, { subId: sub.id });
-        all = all.concat(parsed.servers || []);
-        errors += (parsed.errors || []).length;
-        size += String(more.body || '').length;
-      } catch (e) { logApp('warning', `${tag}: an extra link failed (${errText(e.code)})`); /* the others still count */ }
-    }
-    const firstError = (first.errors || [])[0];
-    const split = Core.subscription.splitInfoNodes(all);
-    // Name filters: keep only matching names, then drop excluded ones; the same config once.
-    const keep = validRegex(sub.filter) ? new RegExp(sub.filter, 'iu') : null;
-    const drop = validRegex(sub.exclude) ? new RegExp(sub.exclude, 'iu') : null;
-    const seen = new Set();
-    let servers = (split.servers || []).filter((s) => {
-      const name = (s.remark || '').slice(0, 120);
-      if ((keep && !keep.test(name)) || (drop && drop.test(name))) return false;
-      const k = Core.links.serverKey(s);
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-    const via = !direct && S.vpn.phase === 'connected' ? 'through the connection' : 'direct';
-    logApp('info', `${tag}: fetched ${via} as "${Core.util.cleanText(ua || 'Best', 60)}", ${Math.round(size / 1024)} KB, ${(split.servers || []).length} server(s)` +
-      `${(split.info || []).length ? `, ${(split.info || []).length} info line(s)` : ''}` +
-      `${errors ? `, ${errors} link(s) not readable (${Core.util.cleanText(String((firstError && firstError.error) || 'failed'), 100)})` : ''}` +
-      `${(split.servers || []).length - servers.length ? `, ${(split.servers || []).length - servers.length} left out by the name filters or as duplicates` : ''}`);
-    if ((split.servers || []).length && !servers.length && (keep || drop)) throw Object.assign(new Error('FILTER_EMPTY'), { code: 'FILTER_EMPTY' });
-    sub.info = Core.subscription.parseUserInfo(res.userInfo || '');
-    // What the panel says about itself: support / web page links, announcement, info entries.
-    sub.supportUrl = httpUrl(res.supportUrl).slice(0, 500);
-    sub.webPageUrl = httpUrl(res.webPageUrl).slice(0, 500);
-    sub.announce = Core.util.cleanText(res.announce ? decodeTitle(res.announce) : '', 500);
-    sub.infoNodes = (split.info || []).map((n) => Core.util.cleanText(String(n || ''), 120)).filter(Boolean).slice(0, 5);
-    // Expired / out of data: panels then send only info entries. The old configs stay, the
-    // panel's message is shown.
-    const info = split.info || [];
-    if (!servers.length && info.length) {
-      logApp('warning', `${tag}: the panel sent only a message (expired or out of data?); the old configs stay`);
-      sub.notice = info.slice(0, 3).join(' · ').slice(0, 300);
-      sub.updatedAt = Date.now();
+    const servers = await fetchSub(sub, S.settings, S.vpn.phase === 'connected');
+    if (!servers) { // only a message from the panel: the old configs stay
       save('subs');
       return S.servers.filter((s) => s.subId === sub.id).length;
     }
-    if (!servers.length) {
-      // Nothing usable: links none of which could be read, the panel's device limit, or empty.
-      // The old configs stay.
-      const code = Core.subscription.updateOutcome({ servers: 0, info: 0, errors, device: res.device });
-      logApp('warning', `${tag}: nothing usable (${code}); the old configs stay`);
-      throw Object.assign(new Error(code), { code });
-    }
-    sub.notice = '';
-    // Pre-resolving (an option of the subscription, as on Windows): names become the IPs the
-    // chosen resolver gives; the name stays as SNI / Host. A name without an answer stays a name.
-    if (sub.preResolve) {
-      const real = servers;
-      const ipv4Only = S.settings.dnsIpv4Only === true;
-      const resolve = (name) => call('net.preresolve', { resolver: sub.preResolve, name, ipv4Only, direct });
-      servers = await Core.preresolve.preResolveServers(real, resolve).catch(() => real);
-      // The changed configs pass the same checks as any other (a failure keeps the config by name).
-      servers = servers.map((s, i) => { if (!s.resolvedFrom) return s; try { return Core.links.normalizeServer(s); } catch { return real[i]; } });
-      logApp('info', `${sub.name || t('subLink')}: ${t('preResolvedN', { n: num(servers.filter((s) => s.resolvedFrom).length), total: num(real.length) })}`);
-    }
-    // Keep the selection on the same config after an update (same connection details).
-    const old = S.servers.find((s) => s.id === S.ui.selected && s.subId === sub.id);
+    const m = mergeSub(sub, servers, S.servers, S.ui.selected);
     // Test results move over to the same configs (same connection details) in the new list.
-    const prevIds = new Map(S.servers.filter((s) => s.subId === sub.id).map((s) => [Core.links.serverKey(s), s.id]));
-    for (const s of servers) {
-      const id = prevIds.get(Core.links.serverKey(s));
-      if (id) for (const map of [S.delays, S.speeds, S.udps]) if (map[id] !== undefined && map[id] !== 'test') map[s.id] = map[id];
-    }
-    {
-      // New / kept / removed against the list before, then the panel's usage and expiry.
-      const before = new Set(S.servers.filter((s) => s.subId === sub.id).map(Core.links.serverKey));
-      const now = new Set(servers.map(Core.links.serverKey));
-      const added = [...now].filter((k) => !before.has(k)).length;
-      const removed = [...before].filter((k) => !now.has(k)).length;
-      const u = sub.info || {};
-      const used = (u.upload || 0) + (u.download || 0);
-      const gb = (n) => `${(n / 1024 ** 3).toFixed(2)} GB`;
-      logApp('info', `${tag}: ${servers.length} config(s): ${added} new, ${servers.length - added} kept, ${removed} removed` +
-        `${used || u.total ? `; used ${gb(used)} of ${u.total ? gb(u.total) : '∞'}` : ''}` +
-        `${u.expire ? `; expires ${new Date(u.expire * 1000).toISOString().slice(0, 10)}` : ''}`);
-    }
-    const kept = S.servers.filter((s) => s.subId !== sub.id);
-    S.servers = [...kept, ...servers].slice(0, MAX_SERVERS);
-    if (old) {
-      const same = servers.find((s) => Core.links.serverKey(s) === Core.links.serverKey(old));
-      if (same) S.ui.selected = same.id;
-    }
-    if (!selectedServer()) S.ui.selected = servers[0].id;
-    sub.updatedAt = Date.now();
-    if ((sub.autoName || !sub.name) && res.title) {
-      const title = Core.util.cleanText(decodeTitle(res.title), 60);
-      if (title) { sub.name = title; sub.autoName = true; }
-    }
+    for (const [from, to] of m.moved) for (const map of [S.delays, S.speeds, S.udps]) if (map[from] !== undefined && map[from] !== 'test') map[to] = map[from];
+    S.servers = m.servers;
+    S.ui.selected = m.selected;
     save('servers');
     save('subs');
     save('ui');
@@ -806,13 +652,6 @@ async function downloadSub(sub) {
     delete S.busy[sub.id];
     render();
   }
-}
-
-/** profile-title may be "base64:…". */
-function decodeTitle(v) {
-  const m = /^base64:(.+)$/i.exec(String(v));
-  if (!m) return String(v);
-  try { return new TextDecoder().decode(Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0))); } catch { return ''; }
 }
 
 async function addSub(url, name) {
@@ -861,17 +700,23 @@ async function refreshSubs() {
   for (const sub of done) await afterSubUpdate(sub);
 }
 
-/** Subscriptions older than the chosen interval are updated quietly (on start, then hourly). */
+/**
+ * Subscriptions older than the chosen interval are updated quietly: on start, then hourly, and
+ * when Android's own timer asks (the page's timers sleep while Best is in the background).
+ */
+let autoUpdating = false;
 async function autoUpdateSubs() {
-  const hours = Number(S.settings.subAutoUpdateHours) || 0;
-  if (!hours || S.refreshing) return;
-  for (const sub of S.subs.filter((x) => x.enabled !== false && Date.now() - (x.updatedAt || 0) > (x.autoUpdateHours || hours) * 3600000)) {
-    try {
-      await downloadSub(sub);
-      logApp('info', `${sub.name || t('subLink')}: ${t('subsUpdated')}`);
-      await afterSubUpdate(sub);
-    } catch (e) { logApp('warning', `${sub.name || t('subLink')}: ${errText(e.code)}`); /* tried again next hour */ }
-  }
+  if (autoUpdating || S.refreshing) return;
+  autoUpdating = true;
+  try {
+    for (const sub of dueSubs(S.subs, S.settings)) {
+      try {
+        await downloadSub(sub);
+        logApp('info', `${sub.name || t('subLink')}: ${t('subsUpdated')}`);
+        await afterSubUpdate(sub);
+      } catch (e) { logApp('warning', `${sub.name || t('subLink')}: ${errText(e.code)}`); /* tried again next hour */ }
+    }
+  } finally { autoUpdating = false; }
 }
 
 // Pull the list down (when it is at the top) to update that subscription. Only in one
@@ -1518,7 +1363,7 @@ function viewSettings() {
         h('button', { class: 'icon-btn', 'aria-label': t('copyLink'), onClick: async () => { await call('clip.write', { text: `${S.settings.lanUser}:${S.settings.lanPass}`, sensitive: true }).catch(() => {}); showToast(t('copied')); } }, icon('copy', 18, 1.9))) : null,
       h('button', { class: 'item', onClick: () => setUi({ allowTasker: !S.ui.allowTasker }) },
         h('div', { class: 'item-main' }, t('allowTasker'), h('small', null, t('allowTaskerHint'))), sw(S.ui.allowTasker)),
-      h('div', { class: 'item' }, h('div', { class: 'item-main' }, t('autoUpdate'))),
+      h('div', { class: 'item' }, h('div', { class: 'item-main' }, t('autoUpdate'), h('small', null, t('autoUpdateHint')))),
       h('div', { class: 'item', style: { borderTop: '0', paddingTop: '0' } },
         h('div', { class: 'pick even' }, [0, 6, 12, 24].map((n) => h('button', {
           class: Number(S.settings.subAutoUpdateHours) === n ? 'on' : '', 'data-key': `au${n}`,
@@ -1996,6 +1841,8 @@ async function takeLink() {
   }
 }
 
+// Android's own timer: update the subscriptions whose time has come.
+on('subs.auto', () => autoUpdateSubs().finally(() => call('subs.autoDone').catch(() => {})));
 on('link', () => takeLink());
 
 on('shared', async () => {

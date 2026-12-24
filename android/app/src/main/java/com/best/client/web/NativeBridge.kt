@@ -85,7 +85,15 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         "app.openPanel" to ::openPanelUrl,
         "app.share" to ::share,
         "store.read" to { a, r -> background(r) { store.read(a.getString("name")) } },
-        "store.write" to { a, r -> background(r) { store.write(a.getString("name"), a.getString("text")); true } },
+        "store.write" to { a, r ->
+            val name = a.getString("name")
+            background(r) {
+                store.write(name, a.getString("text"))
+                if (name == "settings" || name == "subs") SubsJob.sync(activity)
+                true
+            }
+        },
+        "subs.autoDone" to { _, r -> SubsJob.pageDone(); r.send(true, null) },
         "clip.read" to { _, r -> r.send(readClipboard(), null) },
         "clip.write" to ::writeClipboard,
         "intent.take" to { _, r -> r.send(sharedText.also { sharedText = null }, null) },
@@ -308,28 +316,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         }
     }
 
-    private fun fetch(a: JSONObject, r: Reply) {
-        val url = a.getString("url")
-        val ua = a.optString("userAgent").ifBlank { "Best/${BuildConfig.VERSION_NAME}" }
-        val direct = a.optBoolean("direct", false)
-        // Subscriptions only: the device id for panels that limit devices (Settings → Send a device ID).
-        val hwid = a.optBoolean("hwid", false)
-        val deviceName = a.optString("deviceName").take(80)
-        background(r) {
-            val extra = if (hwid) com.best.client.net.DeviceId.headers(activity, url, deviceName) else emptyMap()
-            val res = Fetcher.get(url, ua, direct, extra)
-            JSONObject()
-                .put("status", res.status)
-                .put("device", res.device)
-                .put("body", res.body)
-                .put("userInfo", res.userInfo ?: JSONObject.NULL)
-                .put("title", res.title ?: JSONObject.NULL)
-                .put("updateHours", res.updateHours ?: JSONObject.NULL)
-                .put("supportUrl", res.supportUrl?.take(600) ?: JSONObject.NULL)
-                .put("webPageUrl", res.webPageUrl?.take(600) ?: JSONObject.NULL)
-                .put("announce", res.announce?.take(2000) ?: JSONObject.NULL)
-        }
-    }
+    private fun fetch(a: JSONObject, r: Reply) = background(r) { SubFetch.fetch(activity, a) }
 
     // ---------------------------------------------------------------- QR codes and files
 
@@ -468,13 +455,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
      * One server name of a subscription, looked up with the resolver chosen for it ("Pre-resolve
      * server names"); "" when nothing came back. The page checks the IP is public before using it.
      */
-    private fun preResolve(a: JSONObject, r: Reply) {
-        val resolver = a.optString("resolver")
-        val name = a.optString("name").take(253)
-        val ipv4Only = a.optBoolean("ipv4Only", false)
-        val direct = a.optBoolean("direct", false)
-        background(r) { com.best.client.net.PreResolve.resolve(resolver, name, ipv4Only, tunnel = !direct) }
-    }
+    private fun preResolve(a: JSONObject, r: Reply) = background(r) { SubFetch.preResolve(a) }
 
     private fun checkedConfig(a: JSONObject): String {
         val config = a.getString("config")
@@ -669,19 +650,6 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         proxy.postMessage(msg.toString())
     }
 
-    /** Error codes only (the UI translates them); never stack traces or paths. */
-    private fun codeOf(e: Exception): String {
-        val m = e.message.orEmpty()
-        return if (CODE.matches(m)) m else when (e) {
-            is org.json.JSONException -> "BAD_ARGUMENTS"
-            is java.net.SocketTimeoutException -> "TIMEOUT"
-            is java.net.UnknownHostException -> "DNS_FAILED"
-            is javax.net.ssl.SSLException -> "TLS_FAILED"
-            is java.io.IOException -> "NETWORK"
-            else -> "FAILED"
-        }
-    }
-
     companion object {
         private const val TAG = "BestBridge"
         // A whole backup (up to MAX_BACKUP) as JSON text, escaped once more inside the message.
@@ -701,7 +669,6 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         private val UDP_TARGET = Regex("^\\[?([A-Za-z0-9.:-]{1,253})]?:(\\d{1,5})$")
         private val NAME = Regex("^[a-z0-9.-]{1,253}$")
         private val GEO_REPOS = setOf("v2fly/geoip", "v2fly/domain-list-community", "Chocolate4U/Iran-v2ray-rules", "runetfreedom/russia-v2ray-rules-dat")
-        private val CODE = Regex("^[A-Z][A-Z0-9_]{1,40}$")
         private val OPEN_HOSTS = setOf("github.com")
     }
 }
