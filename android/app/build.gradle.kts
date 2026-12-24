@@ -8,8 +8,8 @@ plugins {
 
 // Xray core for Android (github.com/2dust/AndroidLibXrayLite). Not kept in git: scripts/fetch-libs.mjs
 // downloads it, and the build refuses any file whose SHA-256 is not exactly this one.
-val libv2rayVersion = "v26.12.11"
-val libv2raySha256 = "228e169a49c44a7f49474c8eff900201c035f2e1abe16088dfeeaee491544d20"
+val libv2rayVersion = "v26.12.22"
+val libv2raySha256 = "6dd2e2a0d7a07713790b96109020667594db920153c5a0e924a7dbfa166330e0"
 
 // sing-box for Android (github.com/SagerNet/sing-box releases), for configs Xray can't open. Not
 // kept in git: scripts/fetch-singbox.mjs unpacks it into src/main/jniLibs, and the build refuses

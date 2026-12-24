@@ -176,7 +176,7 @@ function reconnect() {
 // ------------------------------------------------------------------ helpers
 
 const nameOf = (s) => (s && (s.remark || s.address)) || '';
-/** What the library says ("Lib v40, Xray-core v26.11.9") as the Xray version alone: "26.11.9". */
+/** What the library says ("Lib v40, Xray-core v26.12.22") as the Xray version alone: "26.12.22". */
 const xrayVersion = () => { const v = String(S.info.xray || ''); const m = /Xray-core\s+v?([\w.+-]+)/i.exec(v); return m ? m[1] : v; };
 const protoOf = (s) => PROTO_LABEL[s.protocol] || String(s.protocol || '').toUpperCase();
 // Short protocol tag of the two-column view.
