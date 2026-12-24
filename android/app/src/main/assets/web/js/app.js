@@ -10,6 +10,7 @@ import { createEditor } from './editor.js';
 import { createUpdates } from './updates.js';
 import { createMore } from './more.js';
 import { createOvpn, openQuestions } from './ovpn.js';
+import { sheetDrag } from './sheetdrag.js';
 import { NOTICES } from './notices.js';
 import { startRemote } from './tv.js';
 
@@ -1685,7 +1686,7 @@ function viewSheet() {
   }
   return [
     h('div', { class: 'scrim', 'data-key': 'scrim', onClick: closeSheet }),
-    h('section', { class: 'sheet', 'data-key': `sheet-${sh.type}`, role: 'dialog', 'aria-label': title },
+    h('section', { class: 'sheet', 'data-key': `sheet-${sh.type}`, role: 'dialog', 'aria-label': title, ...sheetDrag(closeSheet) },
       h('span', { class: 'grab' }),
       h('div', { class: 'sheet-head' },
         h('h2', null, title),
