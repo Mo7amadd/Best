@@ -420,6 +420,24 @@ function buildXrayConfig(server, settings, routing, { loopbackPort = 0, statsPor
   return statsPort ? withXrayStats(config, statsPort) : config;
 }
 
+/**
+ * XHTTP carries every request over a few shared connections. When they die silently, Xray notices
+ * only after about a minute (it checks a quiet connection every 45 s). This makes it check after
+ * 10 s. Xray fills in its own defaults only when "xmux" is empty, so they are written out here.
+ * A server that brings its own "xmux" is left as it is.
+ * Desktop only: Android has its own limit (dropDeadLinks), which sends nothing.
+ */
+const XHTTP_XMUX = { maxConnections: 3, hMaxRequestTimes: '600-900', hMaxReusableSecs: '1800-3000', hKeepAlivePeriod: 10 };
+function checkXhttpSooner(config) {
+  for (const o of config.outbounds) {
+    const xs = (o.streamSettings || {}).xhttpSettings;
+    if (!xs) continue;
+    const extra = xs.extra || {};
+    if (!Object.keys(extra.xmux || {}).length) xs.extra = { ...extra, xmux: { ...XHTTP_XMUX } };
+  }
+  return config;
+}
+
 /** Live traffic counters, readable only on 127.0.0.1:port (/debug/vars). */
 function withXrayStats(config, port) {
   config.stats = {};
@@ -464,4 +482,4 @@ function buildXrayTestConfig(servers, settings, basePort, { socks = false } = {}
   };
 }
 
-module.exports = { viaLoopback, loopbackInbound, withXrayStats, withServerDns, buildXrayConfig, buildXrayTestConfig, needsSingBox, hysteriaNeedsXray, needsLoopback, isUnencrypted, isInsecure, proxyOutbound, XRAY_PROTOCOLS, LOOPBACK_FINAL_RULE };
+module.exports = { checkXhttpSooner, viaLoopback, loopbackInbound, withXrayStats, withServerDns, buildXrayConfig, buildXrayTestConfig, needsSingBox, hysteriaNeedsXray, needsLoopback, isUnencrypted, isInsecure, proxyOutbound, XRAY_PROTOCOLS, LOOPBACK_FINAL_RULE };

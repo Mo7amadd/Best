@@ -10,7 +10,7 @@ const { spawnSync } = require('child_process');
 const { parseLink } = require('../src/core/links');
 const { b64encode } = require('../src/core/util');
 const { DEFAULT_SETTINGS, DEFAULT_ROUTING, sanitizeRouting } = require('../src/core/settings');
-const { buildXrayConfig, buildXrayTestConfig, needsSingBox } = require('../src/core/xray-config');
+const { checkXhttpSooner, buildXrayConfig, buildXrayTestConfig, needsSingBox } = require('../src/core/xray-config');
 const { buildSingBoxConfig, buildTunConfig, buildSingBoxTestConfig } = require('../src/core/singbox-config');
 
 const ROOT = path.join(__dirname, '..');
@@ -107,7 +107,7 @@ for (const s of servers) {
     for (const st of settingsVariants) {
       const label = `${s.remark} / ${rt.mode} / frag=${st.fragment}`;
       if (needsSingBox(s)) check(label, buildSingBoxConfig(s, st, rt), 'sing-box');
-      else check(label, buildXrayConfig(s, st, rt, { loopbackPort: 39999 }), 'xray');
+      else check(label, checkXhttpSooner(buildXrayConfig(s, st, rt, { loopbackPort: 39999 })), 'xray');
     }
   }
 }

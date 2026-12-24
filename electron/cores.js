@@ -13,7 +13,7 @@ const SYS_PS = require('path').join(SYS32, 'WindowsPowerShell', 'v1.0', 'powersh
 const fs = require('fs');
 const { app, session } = require('electron');
 
-const { buildXrayConfig, buildXrayTestConfig, needsSingBox, needsLoopback } = require('../src/core/xray-config');
+const { buildXrayConfig, buildXrayTestConfig, checkXhttpSooner, needsSingBox, needsLoopback } = require('../src/core/xray-config');
 const { customInboundPorts } = require('../src/core/links');
 const { withOwnInbounds, hardenRaw } = require('../src/core/custom');
 const { buildComposite } = require('../src/core/group');
@@ -242,6 +242,7 @@ class CoreManager extends EventEmitter {
     else if (core === 'xray') config = buildXrayConfig(server, settings, routing, { ...(needsLoopback(server) ? { loopbackPort: await freePort() } : {}), statsPort: stats ? stats.port : 0 });
     else config = buildSingBoxConfig(server, settings, routing, { clashApi: stats });
     if (!custom) applyBinding(config, core, settings);
+    if (!custom && core === 'xray') checkXhttpSooner(config);
     // Server names looked up by Windows for sing-box (and for the TUN front-end started next).
     // Only when sing-box or a new TUN needs them: an Xray-only connection does not wait for it.
     const needIps = !custom && (core === 'sing-box' || (tun && !this.tun));
