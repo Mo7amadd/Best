@@ -31,7 +31,10 @@ function connectionCard() {
   else if (engaged) { statusText = t('connected'); statusCls = 'on'; }
   else statusText = t('st_readyShort');
   // With TUN on every program goes through the tunnel: the proxy mode note would mislead then.
-  const help = st.tun ? t('proxyHelp_tun') : t(`proxyHelp_${st.proxyMode}`, { socks: `127.0.0.1:${st.socksPort}`, http: `127.0.0.1:${st.httpPort}` });
+  // Every wording takes the same place, so choosing another mode never changes the height of the card.
+  const mode = st.tun ? 'tun' : st.proxyMode;
+  const help = h('div', { class: 'help one-of' }, ['off', 'on', 'pac', 'keep', 'tun'].map((m) => h('span', m === mode ? null : { class: 'unseen', 'aria-hidden': 'true' },
+    t(`proxyHelp_${m}`, { socks: `127.0.0.1:${st.socksPort}`, http: `127.0.0.1:${st.httpPort}` }))));
   // Start when the core is off; Disconnect stops it completely (proxy port, TUN, system proxy set by Best).
   const startBtn = S.core.waiting // an OpenVPN tunnel coming up can take a while: let the user stop it
     ? button(t('cancel'), { size: 'sm', icon: 'close', variant: 'ghost', onClick: () => run(() => api.disconnect()) })
@@ -68,14 +71,15 @@ function connectionCard() {
       h('div', { class: 'conn-meta' },
       h('div', { class: 'conn-tags' }, tags),
       // Always one line: what does not fit is left out, least needed first (see fitStatsLine).
-      running && st.statsEnabled !== false ? h('div', { class: 'conn-stats', 'aria-live': 'off' },
+      // It keeps its place while the core is off, so connecting does not move the list below.
+      active && st.statsEnabled !== false ? h('div', { class: 'conn-stats', 'aria-live': 'off' },
         h('span', { class: 'rate down', title: t('download') }, icon('down', 14), h('b', { id: 'st-down', class: 'mono' }, ui.stats ? formatRate(ui.stats.downSpeed) : '—')),
         h('span', { class: 'rate up', title: t('upload') }, icon('up', 14), h('b', { id: 'st-up', class: 'mono' }, ui.stats ? formatRate(ui.stats.upSpeed) : '—')),
         // the widest this text gets is held by an invisible copy, so the line never grows as it counts
         h('span', { class: 'stats-slot dim', 'data-drop': '2' },
           h('span', { id: 'st-session' }, ui.stats ? t('st_session', { down: formatBytes(ui.stats.down), up: formatBytes(ui.stats.up) }) : ''),
           h('span', { class: 'stats-room', 'aria-hidden': 'true' }, t('st_session', { down: '999.9 MB', up: '999.9 MB' }))),
-        h('span', { class: 'stats-exit', 'data-drop': '3' }, exitIpChip()),
+        h('span', { class: 'stats-exit', 'data-drop': '3' }, exitIpChip(running)),
         active && (active.usageDown || active.usageUp) ? h('span', { class: 'dim', 'data-drop': '1', title: t('st_serverTotal_help') }, t('st_serverTotal', { n: formatBytes((active.usageDown || 0) + (active.usageUp || 0)) })) : null) : null)),
     h('div', { class: 'conn-controls' },
       h('div', { class: 'ctl ctl-proxy' },
@@ -89,7 +93,7 @@ function connectionCard() {
       // One line under all three controls (wraps only in a narrow window): what the proxy mode
       // means, and the way to TUN.
       h('div', { class: 'conn-notes' },
-        h('span', { class: 'help' }, help),
+        help,
         // the way to TUN: "Run as administrator" on Windows, "Install helper service" on macOS
         !S.tunAvailable ? h('button', { type: 'button', class: 'link-btn', onClick: () => api.relaunchAdmin() }, t('runAsAdmin')) : null)));
 }
@@ -135,12 +139,13 @@ function fitStatsLine(box) {
   box.onmouseenter = () => { box.title = gone.map((d) => (d.querySelector('#st-session') || d).textContent.trim()).join(' · '); };
 }
 
-function exitIpChip() {
+function exitIpChip(running) {
   if (S.settings.showExitIp === false) return null;
   const x = S.exitInfo;
-  const refresh = h('button', { type: 'button', class: 'icon-btn xs', title: t('exitIp_refresh'), 'aria-label': t('exitIp_refresh'), disabled: Boolean(x && x.checking), onClick: () => run(() => api.checkExitIp()) }, icon('refresh', 13));
+  const refresh = h('button', { type: 'button', class: 'icon-btn xs', title: t('exitIp_refresh'), 'aria-label': t('exitIp_refresh'), disabled: !running || Boolean(x && x.checking), onClick: () => run(() => api.checkExitIp()) }, icon('refresh', 13));
   let value;
-  if (!x || x.checking) value = h('span', { class: 'dim' }, h('span', { class: 'spinner xs' }), ' ', t('exitIp_checking'));
+  if (!running) value = h('span', { class: 'dim' }, '—');
+  else if (!x || x.checking) value = h('span', { class: 'dim' }, h('span', { class: 'spinner xs' }), ' ', t('exitIp_checking'));
   else if (x.error) value = h('span', { class: 'dim', title: x.error }, t('exitIp_unknown'));
   else {
     // A click copies the address (also while addresses are hidden: the user asked for it).
@@ -778,8 +783,9 @@ function serversCard() {
   return h('section', { class: 'card servers', 'aria-label': t('nav_servers') },
     head,
     currentSub ? subInfo(currentSub) : null,
-    testProgress(),
-    bulk,
+    // Between the toolbar and the rows, over the column names: in the flow they pushed every row
+    // away from under the mouse as they came and went. A running test shows first.
+    testing || bulk ? h('div', { class: 'list-bar' }, testProgress() || bulk) : null,
     h('div', { class: 'table-wrap', 'data-scroll': 'servers', onKeydown: (e) => tableKeys(e, list) }, content));
 }
 

@@ -261,7 +261,7 @@ function sidebar() {
   h('div', { class: 'side-card' },
     h('div', { class: 'kv' }, h('span', null, t('core')), h('b', null, ltr(core.trim(), 'mono'))),
     h('div', { class: 'kv' }, h('span', null, t('localPorts')), h('b', null, ltr(`${st.socksPort} · ${st.httpPort}`, 'mono'))),
-    ...(S.settings.statsEnabled !== false && coreUp() ? [
+    ...(S.settings.statsEnabled !== false ? [
       h('div', { class: 'kv' }, h('span', null, `↓ ${t('download')}`), h('b', { id: 'side-down', class: 'mono' }, ui.stats ? formatRate(ui.stats.downSpeed) : '—')),
       h('div', { class: 'kv' }, h('span', null, `↑ ${t('upload')}`), h('b', { id: 'side-up', class: 'mono' }, ui.stats ? formatRate(ui.stats.upSpeed) : '—'))] : []),
     h('div', { class: 'kv' }, h('span', null, t('lanSharing')), h('b', null, st.allowLan ? t('on') : t('off'))),

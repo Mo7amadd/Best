@@ -236,7 +236,11 @@ html[dir="rtl"] .switch[aria-checked="true"] .switch-knob { transform: translate
 .conn-controls > .ctl { display: flex; flex-direction: column; gap: 6px; }
 .ctl-proxy { flex: 1 1 300px; }
 .conn-notes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; margin-top: -4px; }
-.conn-notes .help { font-size: 12px; color: var(--text-4); }
+.conn-notes .help { min-width: 0; font-size: 12px; color: var(--text-4); }
+/* Texts that replace each other, all in one place: it is as large as the longest. */
+.one-of { display: grid; }
+.one-of > * { grid-area: 1 / 1; }
+.unseen { visibility: hidden; }
 .ctl-routing { flex: 0 1 200px; }
 .tun-btn { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px 0 6px; background: var(--sunken); border: 1px solid var(--border); border-radius: 10px; font-size: 13px; }
 html[dir="rtl"] .tun-btn { padding: 0 6px 0 12px; }
@@ -261,9 +265,13 @@ html[dir="rtl"] .tun-btn { padding: 0 6px 0 12px; }
 .usage { display: inline-flex; align-items: center; gap: 8px; }
 .usage-bar { width: 90px; height: 6px; border-radius: 3px; background: var(--off); overflow: hidden; }
 .usage-bar span { display: block; height: 100%; background: var(--accent); }
-.bulkbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 16px 8px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
+.bulkbar { display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 10px; font-size: 13px; white-space: nowrap; }
+.bulkbar .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .table-wrap { overflow: auto; padding: 0 8px 8px; flex: 1 1 auto; }
+/* Test progress / the actions for the selected rows: laid over the column names (as tall as them). */
+.list-bar { position: relative; height: 0; z-index: 2; }
+.list-bar > * { position: absolute; inset: 0 8px auto; height: 42px; overflow: hidden; background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); }
 .table { min-width: 860px; display: flex; flex-direction: column; gap: 2px; }
 .trow {
   display: grid; grid-template-columns: minmax(200px, 2fr) minmax(150px, 1.5fr) 70px minmax(150px, 1.25fr) minmax(170px, 1.2fr) minmax(90px, .7fr);
@@ -550,8 +558,8 @@ textarea.input.json-area { min-height: max(420px, calc(100vh - 420px)); resize: 
 .split .split-main { border-start-end-radius: 0; border-end-end-radius: 0; }
 .split .split-mid { border-radius: 0; border-inline-start: 0; padding: 0 9px; }
 .split .split-more { border-start-start-radius: 0; border-end-start-radius: 0; border-inline-start: 0; padding: 0 8px; }
-.test-progress { display: flex; align-items: center; gap: 12px; margin: 0 16px 8px; padding: 8px 8px 8px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
-html[dir="rtl"] .test-progress { padding: 8px 14px 8px 8px; }
+.test-progress { display: flex; align-items: center; gap: 12px; padding: 0 8px 0 14px; border-radius: 10px; font-size: 13px; white-space: nowrap; }
+html[dir="rtl"] .test-progress { padding: 0 14px 0 8px; }
 .test-progress .tp-label { font-weight: 600; }
 .test-progress .tp-count { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: var(--text-2); }
 .tp-bar { flex: 1 1 auto; height: 6px; border-radius: 3px; background: var(--off); overflow: hidden; min-width: 60px; }

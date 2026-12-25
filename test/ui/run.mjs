@@ -1167,6 +1167,41 @@ try {
     }
   }, 60000);
 
+  await check('connecting, selecting with Ctrl, testing and choosing a proxy mode leave the server list where it is', async () => {
+    await ev(`best.importText(Array.from({ length: 20 }, (_, i) => 'vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:' + (43 + i) + '?security=none&type=tcp#ui-still-' + i).join('\\n'))`);
+    const id = await ev(`best.getState().then((s) => s.servers.filter((x) => /^ui-still-/.test(x.remark)).map((x) => x.id))`);
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`);
+    await ev(`best.selectServer(${JSON.stringify(id[0])})`); await wait(300); // from here on a server is chosen
+    const pick = async (i, modifiers) => { const [x, y] = await center(`.srow[data-id="${id[i]}"]`); for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1, modifiers }); await wait(250); };
+    const steps = {
+      disconnect: () => ev(`best.disconnect()`),
+      connect: () => ev(`best.selectServer(${JSON.stringify(id[0])})`),
+      'select the second': () => pick(2, CMD_BIT),
+      'delay test with two selected': async () => { await steps['delay test'](); },
+      'select one again': () => pick(2, 0),
+      'delay test': async () => { await ev(`document.querySelector('.split-main').click()`); await wait(150); await settle(() => ev(`Boolean(document.getElementById('test-progress'))`), (v) => !v, 12000); },
+      'proxy mode "keep"': () => ev(`best.setProxyMode('keep')`),
+      'proxy mode "off"': () => ev(`best.setProxyMode('off')`),
+    };
+    try {
+      for (const [width, height] of [[1400, 820], [1000, 820], [1000, 620]]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await ev(`document.querySelector('.srow[data-id="${id[1]}"]').scrollIntoView({ block: 'center' })`); await wait(150);
+        await pick(1, 0); await wait(200);
+        for (const [name, act] of Object.entries(steps)) {
+          await ev(`(() => { const at = () => ['.card.conn', '.toolbar', '.trow.thead'].map((x) => { const r = document.querySelector(x).getBoundingClientRect(); return x + ' ' + [r.left, r.top, r.width, r.height].map(Math.round).join(' '); }).join(', ');
+            const J = window.__still = { seen: [at()], on: true }; const f = () => { const v = at(); if (v !== J.seen.at(-1)) J.seen.push(v); if (J.on) requestAnimationFrame(f); }; f(); })()`);
+          await act(); await wait(350);
+          const seen = await ev(`(() => { window.__still.on = false; return window.__still.seen; })()`);
+          assert(seen.length === 1, `${width}x${height}, ${name}: ${seen.join('  →  ')}`);
+        }
+      }
+    } finally {
+      await ev(`best.disconnect()`);
+      await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 820, deviceScaleFactor: 1, mobile: false });
+    }
+  }, 60000);
+
   await check('servers chosen in quick succession: the last one runs; Disconnect in between stops for good; a failed one is not "switching"', async () => {
     await ev(`best.importText(['a', 'b', 'c'].map((n, i) => 'vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:' + (23 + i) + '?security=none&type=tcp#ui-quick-' + n).join('\\n'))`);
     await ev(`best.importText(JSON.stringify({ outbounds: [{ protocol: 'freedom' }], routing: { rules: [{ type: 'field', ip: ['not-an-ip'], outboundTag: 'x' }] } }))`);
