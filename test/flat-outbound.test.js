@@ -78,6 +78,11 @@ test('Mux reaches both older and newer Xray (settings.multiplex since 26.12.22)'
 test('JSON with the newer names: "direct" / "block" outbounds are kept, and LAN sharing still guards this computer', () => {
   const json = { outbounds: [{ protocol: 'vless', tag: 'p', settings: { address: 'a.example', port: 443, id: ID } }, { protocol: 'direct', tag: 'd', settings: { firewall: [{ action: 'allow' }] } }, { protocol: 'block', tag: 'b' }, { protocol: 'loopback', tag: 'l' }] };
   const cfg = withOwnInbounds(json, 'xray', { ...DEFAULT_SETTINGS, allowLan: true });
-  assert.deepStrictEqual(cfg.outbounds.map((o) => o.protocol), ['vless', 'freedom', 'blackhole', 'blackhole']);
-  for (const list of [cfg.outbounds[1].settings.firewall, cfg.outbounds[1].settings.finalRules]) assert.deepStrictEqual([list[0].action, list[0].ip[0]], ['block', '127.0.0.0/8']);
+  assert.deepStrictEqual(cfg.outbounds.map((o) => o.protocol), ['vless', 'freedom', 'blackhole', 'freedom']);
+  const rules = cfg.outbounds[1].settings.firewall;
+  assert.deepStrictEqual(rules.map((r) => [r.action, (r.ip || [])[0]]), [['block', '127.0.0.0/8'], ['allow', undefined]]);
+  // the older name of the same list keeps the user's own rules
+  const older = withOwnInbounds({ outbounds: [{ protocol: 'freedom', tag: 'd', settings: { finalRules: [{ action: 'allow' }] } }] }, 'xray', { ...DEFAULT_SETTINGS, allowLan: true });
+  assert.deepStrictEqual([older.outbounds[0].settings.firewall.length, older.outbounds[0].settings.finalRules], [2, undefined]);
+  assert.strictEqual(older.outbounds[1].settings.firewall[0].action, 'block');
 });

@@ -216,19 +216,20 @@ function withOwnInbounds(config, core, settings, { stats = null } = {}) {
   if (settings.allowLan) {
     // LAN devices must not reach services that only listen on this computer.
     if (core === 'xray') {
-      cfg.outbounds = [...(cfg.outbounds || []), { tag: 'best-lan-block', protocol: 'blackhole' }];
+      const { blockOutbound, LOOPBACK_RULE } = require('./xray-config');
       cfg.routing = isObj(cfg.routing) ? cfg.routing : {};
       cfg.routing.rules = [{ type: 'field', inboundTag: ['socks-lan', 'http-lan'], ip: ['127.0.0.0/8', '::1/128'], outboundTag: 'best-lan-block' }, { type: 'field', inboundTag: ['socks-lan', 'http-lan'], domain: ['full:localhost'], outboundTag: 'best-lan-block' }, ...(cfg.routing.rules || [])];
       // Names that point at this computer are only caught after resolving: every direct (freedom)
       // outbound checks the address it finally dials.
-      for (const o of cfg.outbounds) {
+      for (const o of cfg.outbounds || []) {
         if (!isObj(o) || o.protocol !== 'freedom') continue;
         const st = isObj(o.settings) ? o.settings : {};
-        const { LOOPBACK_FINAL_RULE: rule } = require('./xray-config');
-        o.settings = { ...st, finalRules: [rule, ...(Array.isArray(st.finalRules) ? st.finalRules : [])] };
-        // The newer name of the same list (26.12.22): when it is there, Xray does not read finalRules.
-        if (st.firewall !== undefined) o.settings.firewall = [rule, ...(Array.isArray(st.firewall) ? st.firewall : [])];
+        // "finalRules" is the older name of the same list; Xray reads only "firewall" when both are there.
+        const { finalRules, ...rest } = st;
+        const own = st.firewall !== undefined ? st.firewall : finalRules;
+        o.settings = { ...rest, firewall: [LOOPBACK_RULE, ...(Array.isArray(own) ? own : [])] };
       }
+      cfg.outbounds = [...(cfg.outbounds || []), blockOutbound('best-lan-block')];
     } else {
       cfg.route = isObj(cfg.route) ? cfg.route : {};
       cfg.route.rules = [{ inbound: ['socks-lan', 'http-lan'], action: 'resolve' }, { inbound: ['socks-lan', 'http-lan'], ip_cidr: ['127.0.0.0/8', '::1/128', '0.0.0.0/32', '::/128'], action: 'reject' }, { inbound: ['socks-lan', 'http-lan'], domain: ['localhost'], action: 'reject' }, ...(cfg.route.rules || [])];

@@ -378,8 +378,11 @@ function inbounds(settings) {
  * Main config: local socks/http inbounds → selected server.
  * `loopbackPort` is a free local port, required when needsLoopback(server).
  */
-/** freedom "finalRules" entry: never dial this computer itself (used while LAN sharing is on). */
-const LOOPBACK_FINAL_RULE = Object.freeze({ action: 'block', ip: ['127.0.0.0/8', '::1/128', '0.0.0.0/32', '::/128'] });
+/** Refuses everything at once ("blackhole", which Xray is about to remove, is the same thing inside). */
+const blockOutbound = (tag) => ({ tag, protocol: 'freedom', settings: { firewall: [{ action: 'block', delay: '0', logLevel: 'none' }] } });
+
+/** freedom "firewall" entry: never dial this computer itself (used while LAN sharing is on). */
+const LOOPBACK_RULE = Object.freeze({ action: 'block', ip: ['127.0.0.0/8', '::1/128', '0.0.0.0/32', '::/128'] });
 
 function buildXrayConfig(server, settings, routing, { loopbackPort = 0, statsPort = 0 } = {}) {
   const loop = needsLoopback(server);
@@ -387,12 +390,12 @@ function buildXrayConfig(server, settings, routing, { loopbackPort = 0, statsPor
   const outbounds = [
     proxyOutbound(loop ? viaLoopback(server, loopbackPort) : server, settings),
     { tag: 'direct', protocol: 'freedom', streamSettings: { sockopt: { domainStrategy: 'UseIP' } } },
-    { tag: 'block', protocol: 'blackhole' },
+    blockOutbound('block'),
   ];
   // The routing rule below only sees addresses written as IPs: a name that points at this computer
   // (localtest.me, a LAN DNS trick…) would slip through on a direct route. freedom checks the
   // address it finally dials, after the name was resolved.
-  if (settings.allowLan) outbounds[1].settings = { finalRules: [LOOPBACK_FINAL_RULE] };
+  if (settings.allowLan) outbounds[1].settings = { firewall: [LOOPBACK_RULE] };
   const ins = inbounds(settings);
   const rules = routingRules(routing);
   // With LAN sharing on, other devices must not reach services that only listen on this computer.
@@ -482,4 +485,4 @@ function buildXrayTestConfig(servers, settings, basePort, { socks = false } = {}
   };
 }
 
-module.exports = { checkXhttpSooner, viaLoopback, loopbackInbound, withXrayStats, withServerDns, buildXrayConfig, buildXrayTestConfig, needsSingBox, hysteriaNeedsXray, needsLoopback, isUnencrypted, isInsecure, proxyOutbound, XRAY_PROTOCOLS, LOOPBACK_FINAL_RULE };
+module.exports = { checkXhttpSooner, viaLoopback, loopbackInbound, withXrayStats, withServerDns, buildXrayConfig, buildXrayTestConfig, needsSingBox, hysteriaNeedsXray, needsLoopback, isUnencrypted, isInsecure, proxyOutbound, XRAY_PROTOCOLS, blockOutbound, LOOPBACK_RULE };

@@ -184,7 +184,7 @@ test('LAN sharing: names that point at this computer are caught after resolving'
   const lan = { ...DEFAULT_SETTINGS, allowLan: true, lanUser: 'u', lanPass: 'p' };
   const { buildXrayConfig } = require('../src/core/xray-config');
   const x = buildXrayConfig(parseLink('vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?security=tls&sni=a.com#a'), lan, effectiveRouting(sanitizeRouting({})), {});
-  assert.deepStrictEqual(x.outbounds.find((o) => o.tag === 'direct').settings.finalRules[0].ip.slice(0, 2), ['127.0.0.0/8', '::1/128']);
+  assert.deepStrictEqual(x.outbounds.find((o) => o.tag === 'direct').settings.firewall[0].ip.slice(0, 2), ['127.0.0.0/8', '::1/128']);
   const { buildMihomoConfig } = require('../src/core/mihomo-config');
   const m = buildMihomoConfig(parseLink('vless://b831381d-6324-4d53-ad4f-8cda48b30811@1.2.3.4:443?security=tls&sni=a.com&type=ws#a'), lan, effectiveRouting(sanitizeRouting({})), {});
   assert.ok(m.rules.includes('AND,((IN-NAME,socks-lan),(DOMAIN,localhost)),REJECT'));
