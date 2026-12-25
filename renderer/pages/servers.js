@@ -3,7 +3,7 @@
 import { h, icon, button, segmented, toggle, select, showMenu, toast, confirmDialog, modal, ltr, mount } from '../dom.js';
 import { t, num, IS_MAC } from '../i18n.js';
 import {
-  S, ui, api, render, run, newTesting, flagOf, serverName, delayTier, maskAddress, groupsList, serversInGroup, formatBytes, formatRate, countryName, localSet, go,
+  S, ui, api, render, run, newTesting, flagOf, serverName, delayTier, maskAddress, groupsList, serversInGroup, formatBytes, formatRate, countryName, localSet, go, coreUp,
 } from '../app.js';
 import { openEditor } from './editor.js';
 import { openSubEditor } from './subs.js';
@@ -17,14 +17,14 @@ const CORE_LABEL = { xray: 'Xray', 'sing-box': 'sing-box', mihomo: 'mihomo' };
 
 function connectionCard() {
   const active = S.servers.find((s) => s.id === S.activeId);
-  const running = Boolean(S.core.running);
+  const running = coreUp();
   const st = S.settings;
   // There is no power button: choosing a server starts the core, and the system proxy
   // (or TUN) decides whether traffic actually goes through it.
-  const engaged = running && (st.proxyMode === 'on' || st.proxyMode === 'pac' || st.tun);
+  const engaged = running && !S.core.waiting && (st.proxyMode === 'on' || st.proxyMode === 'pac' || st.tun);
   let statusText;
   let statusCls = '';
-  if (ui.busy || S.core.waiting) statusText = t('connecting');
+  if (ui.busy || S.core.waiting || S.core.switching) statusText = t('connecting');
   else if (!active) statusText = t('st_noServer');
   else if (!running) { statusText = t('st_stopped'); statusCls = 'warn'; }
   // Only the state: the mode (system proxy, TUN) shows in the controls below, explained under them.
@@ -37,7 +37,7 @@ function connectionCard() {
     ? button(t('cancel'), { size: 'sm', icon: 'close', variant: 'ghost', onClick: () => run(() => api.disconnect()) })
     : active && !running && !ui.busy
     ? button(t('st_start'), { size: 'sm', icon: 'play', onClick: () => useServer(active.id) })
-    : running && !ui.busy
+    : running
       ? button(t('disconnect'), { size: 'sm', icon: 'power', variant: 'ghost', onClick: () => run(() => api.disconnect()) })
       : null;
 
@@ -109,6 +109,9 @@ export function fitConnStats() {
   statsFit.observe(box);
   fitStatsLine(box);
 }
+// While the exit IP is being asked for (after every switch) its text is short: the line keeps the
+// length it had, so the controls do not change rows for that moment.
+let statsFull = 0;
 function fitStatsLine(box) {
   if (!box.isConnected) { statsFit.unobserve(box); return; }
   const drops = [...box.querySelectorAll('[data-drop]')].sort((a, b) => a.dataset.drop - b.dataset.drop);
@@ -119,7 +122,8 @@ function fitStatsLine(box) {
     // the length of everything in the line (not the box, which fills its row)
     const r = [...box.children].map((c) => c.getBoundingClientRect());
     const full = Math.ceil(Math.max(...r.map((x) => x.right)) - Math.min(...r.map((x) => x.left)));
-    const w = `${Math.max(500, full)}px`;
+    statsFull = !S.exitInfo || S.exitInfo.checking ? Math.max(statsFull, full) : full;
+    const w = `${Math.max(500, statsFull)}px`;
     if (info.style.flexBasis !== w) { info.style.flexBasis = w; info.style.minWidth = `min(${w}, 100%)`; }
   }
   const gone = [];
@@ -365,7 +369,7 @@ function cellsOf(s, sub, isActive, cols, pos) {
   name: () => h('span', { class: 'cell-name', role: 'cell' },
     h('span', { class: 'n1', title: serverName(s) }, serverName(s)),
     ui.group === 'all' ? h('span', { class: 'n2' }, sub ? sub.name : t('group_manual')) : null,
-    isActive ? h('span', { class: `pill ${S.core.running ? 'accent' : 'soft'}` }, t('inUse')) : null),
+    isActive ? h('span', { class: `pill ${coreUp() ? 'accent' : 'soft'}` }, t('inUse')) : null),
   address: () => h('span', { class: 'cell-addr', role: 'cell', title: ui.hideAddr ? '' : s.address }, ui.hideAddr ? maskAddress(s.address) : s.address),
   port: () => h('span', { class: 'cell-port', role: 'cell' }, s.port ? String(s.port) : '—'),
   protocol: () => h('span', { class: 'cell-proto', role: 'cell' }, h('span', { class: 'proto' }, protoLabel(s)), h('span', { class: 'tr', title: transportText(s) }, transportText(s)),

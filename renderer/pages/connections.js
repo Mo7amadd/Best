@@ -3,7 +3,7 @@
 
 import { h, icon, button, toast } from '../dom.js';
 import { t, num } from '../i18n.js';
-import { S, ui, api, run, formatBytes } from '../app.js';
+import { S, ui, api, run, formatBytes, coreUp } from '../app.js';
 
 const view = { query: '', sort: 'start' };
 
@@ -50,7 +50,7 @@ export function paintConnections() {
 }
 
 export function renderConnections() {
-  const running = S.core.running;
+  const running = coreUp();
   const supported = running && S.core.core !== 'xray'; // sing-box and mihomo
   if (!ui.connWatching) { ui.connWatching = true; api.watchConnections(true); }
   const head = h('div', { class: 'page-head' },

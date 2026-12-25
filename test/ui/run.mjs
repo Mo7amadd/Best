@@ -1132,6 +1132,75 @@ try {
     assert(!(await ev(`best.getState().then((s) => s.core.running)`)), 'core still running');
   });
 
+  await check('switching to another server with Enter: the page does not jump', async () => {
+    await ev(`best.importText(['a', 'b'].map((n, i) => 'vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:' + (13 + i) + '?security=none&type=tcp#ui-jump-' + n).join('\\n'))`);
+    const [a, b] = await ev(`best.getState().then((s) => ['a', 'b'].map((n) => s.servers.find((x) => x.remark === 'ui-jump-' + n).id))`);
+    await ev(`best.connect(${JSON.stringify(a)})`);
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`);
+    const steady = () => ev(`(async () => { for (let i = 0; i < 100; i++) { const s = await best.getState(); if (s.core.running && !(s.exitInfo && s.exitInfo.checking)) return true; await new Promise((r) => setTimeout(r, 100)); } return false; })()`);
+    try {
+      for (const [width, to] of [[1400, b], [1800, a], [900, b]]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
+        assert(await steady(), 'core did not start');
+        await wait(300);
+        // every frame while it switches: where the parts of the page are
+        await ev(`(() => {
+          const row = document.querySelector('.srow[data-id=${JSON.stringify(to)}]'); row.focus();
+          const at = (sel) => { const e = document.querySelector(sel); if (!e) return 'gone'; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(' '); };
+          const J = window.__jump = { frames: [], on: true, t0: performance.now(), row };
+          const f = () => { const v = ['.card.conn', '.conn-controls', '.card.servers', '.conn-stats'].map((x) => x + ' ' + at(x)).join(' | '); if (!J.frames.length || J.frames.at(-1)[1] !== v) J.frames.push([Math.round(performance.now() - J.t0), v]); if (J.on) requestAnimationFrame(f); };
+          f();
+        })()`);
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+        await wait(600);
+        assert(await steady(), 'the other server did not start');
+        await wait(300);
+        const r = await ev(`(async () => { const J = window.__jump; J.on = false; const s = await best.getState(); return { active: s.activeId, frames: J.frames, kept: J.row.isConnected && document.activeElement === J.row }; })()`);
+        assert(r.active === to, 'Enter did not choose the server');
+        assert(r.kept, 'the row lost the focus');
+        assert(r.frames.length === 1, `width ${width}: the page moved ${r.frames.length - 1} times: ${r.frames.map((x) => x.join(' ms ')).join('  →  ')}`);
+      }
+    } finally {
+      await ev(`best.disconnect()`);
+      await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 820, deviceScaleFactor: 1, mobile: false });
+    }
+  }, 60000);
+
+  await check('servers chosen in quick succession: the last one runs; Disconnect in between stops for good; a failed one is not "switching"', async () => {
+    await ev(`best.importText(['a', 'b', 'c'].map((n, i) => 'vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:' + (23 + i) + '?security=none&type=tcp#ui-quick-' + n).join('\\n'))`);
+    await ev(`best.importText(JSON.stringify({ outbounds: [{ protocol: 'freedom' }], routing: { rules: [{ type: 'field', ip: ['not-an-ip'], outboundTag: 'x' }] } }))`);
+    const r = await ev(`(async () => {
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      const st = await best.getState();
+      const [a, b, c] = ['a', 'b', 'c'].map((n) => st.servers.find((x) => x.remark === 'ui-quick-' + n).id);
+      const bad = st.servers.find((x) => x.protocol === 'custom').id;
+      const out = {};
+      const core = async () => { const s = await best.getState(); return { on: s.core.running, sw: s.core.switching, id: s.core.serverId }; };
+      out.quick = [];
+      for (const gap of [0, 40, 120]) {
+        await best.connect(a);
+        const all = [b, c, a, c].map((id, i) => pause(i * gap).then(() => best.selectServer(id)));
+        const said = await Promise.all(all);
+        const s = await core();
+        out.quick.push(s.on && !s.sw && s.id === c && said.every((x) => x === true || x === 'CANCELLED') ? 'ok' : JSON.stringify([s, said]));
+      }
+      out.stopped = [];
+      for (const gap of [0, 30, 150]) {
+        await best.connect(a);
+        const p = best.selectServer(b); await pause(gap); await best.disconnect(); await p.catch(() => {}); await pause(400);
+        const s = await core();
+        out.stopped.push(!s.on && !s.sw ? 'ok' : JSON.stringify(s));
+      }
+      await best.connect(a);
+      const said = await best.selectServer(bad); const s = await core();
+      out.failed = !s.on && !s.sw && said !== true ? 'ok' : JSON.stringify([s, said]);
+      await best.disconnect(); await best.removeServers([bad]);
+      return out;
+    })()`);
+    assert([...r.quick, ...r.stopped, r.failed].every((x) => x === 'ok'), JSON.stringify(r));
+  }, 60000);
+
   await check('tray window: Disconnect button shows while connected and stops the core', async () => {
     const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();
     if (!list.some((x) => x.url.includes('tray.html'))) throw new Skip('the tray window only exists after a click on the tray icon');

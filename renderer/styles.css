@@ -631,7 +631,7 @@ html[dir="rtl"] .upd-banner { padding: 10px 16px 10px 10px; }
 /* Connection card without a power button. */
 .conn.conn-nopower { grid-template-columns: minmax(220px, 1fr) auto; }
 .conn.conn-nopower.engaged { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-.conn-nopower .status { flex-wrap: wrap; }
+.conn-nopower .status { flex-wrap: wrap; min-height: 30px; } /* as tall as its button, with or without one */
 .conn-nopower .status.warn { color: var(--fair); }
 .conn-nopower .status .btn { margin-inline-start: 6px; }
 @media (max-width: 1440px) {

@@ -218,11 +218,14 @@ function peek(open, delay) {
   }, delay);
 }
 
+/** The core is on, or off only for the moment of switching: what is shown for a running core stays. */
+export const coreUp = () => Boolean(S.core.running || S.core.switching);
+
 function sidebar() {
   const st = S.settings;
-  const core = S.core.running ? (S.core.core === 'xray' ? `Xray ${ui.versions?.xray || ''}` : `sing-box ${ui.versions?.singbox || ''}`) : '—';
+  const core = coreUp() ? (S.core.core === 'xray' ? `Xray ${ui.versions?.xray || ''}` : `sing-box ${ui.versions?.singbox || ''}`) : '—';
   const small = sidebarCollapsed();
-  const engaged = S.core.running && (st.proxyMode === 'on' || st.proxyMode === 'pac' || st.tun);
+  const engaged = coreUp() && !S.core.waiting && (st.proxyMode === 'on' || st.proxyMode === 'pac' || st.tun);
   const statusTip = [`${t('core')}: ${core.trim()}`, `${t('localPorts')}: ${st.socksPort} · ${st.httpPort}`, `${t('lanSharing')}: ${st.allowLan ? t('on') : t('off')}`, `${t('privileges')}: ${S.isAdmin ? t('admin') : t('normalUser')}`].join('\n');
   const pin = ui.narrow ? null : h('button', {
     type: 'button', class: `side-toggle ${small ? '' : 'pinned'}`, title: `${small ? t('side_pin') : t('side_unpin')} (${IS_MAC ? '⌘B' : 'Ctrl+B'})`, 'aria-label': small ? t('side_pin') : t('side_unpin'),
@@ -254,11 +257,11 @@ function sidebar() {
   h('nav', { class: 'nav', 'aria-label': 'Main' },
     NAV.map(nav),
     h('button', { type: 'button', class: 'nav-btn nav-help', title: `${t('sc_title')} (F1)`, 'aria-label': t('sc_title'), onClick: showShortcuts }, icon('info', 18), h('span', { class: 'nav-label' }, t('sc_title')))),
-  small ? h('div', { class: `side-status ${engaged ? 'on' : S.core.running ? 'ready' : ''}`, title: statusTip, 'aria-label': statusTip, role: 'img' }, h('span')) : null,
+  small ? h('div', { class: `side-status ${engaged ? 'on' : coreUp() ? 'ready' : ''}`, title: statusTip, 'aria-label': statusTip, role: 'img' }, h('span')) : null,
   h('div', { class: 'side-card' },
     h('div', { class: 'kv' }, h('span', null, t('core')), h('b', null, ltr(core.trim(), 'mono'))),
     h('div', { class: 'kv' }, h('span', null, t('localPorts')), h('b', null, ltr(`${st.socksPort} · ${st.httpPort}`, 'mono'))),
-    ...(S.settings.statsEnabled !== false && S.core.running ? [
+    ...(S.settings.statsEnabled !== false && coreUp() ? [
       h('div', { class: 'kv' }, h('span', null, `↓ ${t('download')}`), h('b', { id: 'side-down', class: 'mono' }, ui.stats ? formatRate(ui.stats.downSpeed) : '—')),
       h('div', { class: 'kv' }, h('span', null, `↑ ${t('upload')}`), h('b', { id: 'side-up', class: 'mono' }, ui.stats ? formatRate(ui.stats.upSpeed) : '—'))] : []),
     h('div', { class: 'kv' }, h('span', null, t('lanSharing')), h('b', null, st.allowLan ? t('on') : t('off'))),

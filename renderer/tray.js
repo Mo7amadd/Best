@@ -25,7 +25,7 @@ function tier(ms) { return ms < 250 ? 3 : ms < 500 ? 2 : 1; }
 
 function render() {
   if (!S) return;
-  const on = Boolean(S.core.running) && (S.settings.proxyMode === 'on' || S.settings.proxyMode === 'pac' || S.settings.tun);
+  const on = Boolean(S.core.running || S.core.switching) && !S.core.waiting && (S.settings.proxyMode === 'on' || S.settings.proxyMode === 'pac' || S.settings.tun);
   const active = S.servers.find((s) => s.id === S.activeId);
   const fastest = S.servers.filter((s) => s.delay > 0 && s.id !== S.activeId).sort((a, b) => a.delay - b.delay).slice(0, 4);
   const ap = S.routing.profiles.find((p) => p.id === S.routing.activeId) || {};
@@ -67,7 +67,7 @@ function render() {
           : button(t('runAsAdmin'), { size: 'sm', disabled: busy, onClick: () => act(() => api.relaunchAdmin()) }))),
     h('div', { class: 'tray-foot' },
       button(t('openApp'), { onClick: () => api.showMain() }),
-      S.core.running || S.core.waiting || S.core.tun ? button(t('disconnect'), { variant: 'ghost', onClick: async () => { busy = true; render(); try { await api.disconnect(); } finally { busy = false; render(); } } }) : null,
+      S.core.running || S.core.switching || S.core.waiting || S.core.tun ? button(t('disconnect'), { variant: 'ghost', onClick: async () => { busy = true; render(); try { await api.disconnect(); } finally { busy = false; render(); } } }) : null,
       button(t('quit'), { variant: 'ghost', onClick: () => api.quit() })));
 }
 

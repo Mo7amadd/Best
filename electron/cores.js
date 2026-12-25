@@ -184,8 +184,11 @@ class CoreManager extends EventEmitter {
     this.main = null;
     this.tun = null;
     this.logs = [];
-    this.state = { running: false, waiting: false, core: null, tun: false, serverId: null, error: '' };
+    // switching: the core is off only for the moment between one server and the next (or a restart
+    // for a changed setting); the windows keep their layout meanwhile.
+    this.state = { running: false, waiting: false, switching: false, core: null, tun: false, serverId: null, error: '' };
     this.expectedStop = false;
+    this.runSeq = 0; // the newest start or stop; an older start still preparing gives up
   }
 
   log(source, text) {
@@ -210,12 +213,21 @@ class CoreManager extends EventEmitter {
     this.emit('state', this.state);
   }
 
-  async start(server, settings, routing, { tun = false, plan = null, core: coreChoice = '' } = {}) {
+  async start(server, settings, routing, opts = {}) {
+    const seq = ++this.runSeq;
+    try { return await this.launch(seq, server, settings, routing, opts); } catch (e) {
+      if (seq !== this.runSeq) throw new Error('CANCELLED'); // disconnected, or another server chosen meanwhile
+      if (this.state.switching) this.setState({ switching: false });
+      throw e;
+    }
+  }
+
+  async launch(seq, server, settings, routing, { tun = false, plan = null, core: coreChoice = '' }) {
     // A running TUN stays up while the main core restarts (server switch, settings change, crash):
     // it only forwards to 127.0.0.1:socksPort, so in between connections fail instead of leaking
     // out of the real network card.
     if (!tun || (this.tun && this.tunSig !== tunSignature(settings))) await this.stopTun();
-    await this.stopMain();
+    await this.stopMain(seq);
     this.expectedStop = false;
     const custom = server.protocol === 'custom';
     const core = plan ? plan.core : custom ? server.core : coreChoice || (needsSingBox(server) ? 'sing-box' : 'xray');
@@ -258,6 +270,7 @@ class CoreManager extends EventEmitter {
     let mihomoFiles = null;
     if (core === 'mihomo') mihomoFiles = mihomoPrepare(config);
     const args = core === 'xray' ? ['run', '-c', 'stdin:'] : core === 'mihomo' ? mihomoFiles.args : ['run', '-c', 'stdin', '-D', workDir('sing-box')];
+    if (seq !== this.runSeq) throw new Error('CANCELLED');
     this.log('app', `starting ${core} → ${server.remark || server.address}`);
     const proc = new CoreProcess(core, args, core === 'mihomo' ? null : config, 'main');
     this.main = proc;
@@ -297,7 +310,7 @@ class CoreManager extends EventEmitter {
       throw new Error(`CORE_FAILED:${detail || e.message}`);
     }
     if (mihomoFiles) mihomoFiles.cleanup();
-    this.setState({ running: true, waiting: false, core, serverId: server.id, error: '' });
+    this.setState({ running: true, waiting: false, switching: false, core, serverId: server.id, error: '' });
     if (tun && !this.tun) await this.startTun(settings);
     if (missingLists.length) fillRuleSets(missingLists, (url) => getThroughProxy(url, settings.httpPort), (t) => this.log('app', t)).catch(() => {});
     return this.state;
@@ -352,20 +365,23 @@ class CoreManager extends EventEmitter {
     this.setState({ tun: false });
   }
 
-  /** Stop only the proxy core (TUN, if any, keeps blocking traffic). */
-  async stopMain() {
+  /** Stop only the proxy core (TUN, if any, keeps blocking traffic). `seq`: the start that follows at once. */
+  async stopMain(seq = 0) {
     this.expectedStop = true;
+    const switching = Boolean(seq) && (this.state.running || this.state.switching);
     if (this.main) {
       const p = this.main;
       this.main = null;
-      await p.stop();
-      this.log('app', 'core stopped');
+      this.stopping = p.stop().then(() => this.log('app', 'core stopped'));
     }
-    this.setState({ running: false, waiting: false, core: null, serverId: null });
+    await this.stopping; // also one that another call is stopping: its ports are free only then
+    if (seq && seq !== this.runSeq) throw new Error('CANCELLED'); // a newer start or stop has set the state
+    this.setState({ running: false, waiting: false, switching, core: switching ? this.state.core : null, serverId: null });
   }
 
   /** Full stop: proxy core and TUN. */
   async stop() {
+    this.runSeq++;
     this.expectedStop = true;
     await this.stopTun();
     await this.stopMain();
