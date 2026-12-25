@@ -26,6 +26,9 @@ function tier(ms) { return ms < 250 ? 3 : ms < 500 ? 2 : 1; }
 function render() {
   if (!S) return;
   const on = Boolean(S.core.running || S.core.switching) && !S.core.waiting && (S.settings.proxyMode === 'on' || S.settings.proxyMode === 'pac' || S.settings.tun);
+  const silent = S.answers === 'no';
+  // The same words as the connection card of the main window.
+  const status = busy || S.core.waiting || S.core.switching ? 'connecting' : silent ? 'st_silentShort' : on ? 'connected' : S.core.running ? 'st_readyShort' : 'off';
   const active = S.servers.find((s) => s.id === S.activeId);
   const fastest = S.servers.filter((s) => s.delay > 0 && s.id !== S.activeId).sort((a, b) => a.delay - b.delay).slice(0, 4);
   const ap = S.routing.profiles.find((p) => p.id === S.routing.activeId) || {};
@@ -34,7 +37,7 @@ function render() {
   mount(document.getElementById('tray'),
     h('div', { class: 'tray-head' },
       h('div', { class: 'tray-brand' }, h('img', { src: 'logo.png', alt: '' }), 'Best'),
-      h('span', { class: `tray-status ${on ? 'on' : ''}` }, h('span', { class: 'dot' }), on ? t('connected') : t('off'))),
+      h('span', { class: `tray-status ${silent ? 'warn' : on ? 'on' : ''}` }, h('span', { class: 'dot' }), t(status))),
     h('div', { class: 'tray-conn' },
       h('button', {
         type: 'button', class: `power ${on ? 'on' : ''} ${busy ? 'busy' : ''}`, 'aria-label': t('sc_toggle'), title: t('sc_toggle'), disabled: busy || (!on && !active),

@@ -5,6 +5,7 @@
 import { h, icon, button, segmented, toggle, select, drawer, field, toast, modal, debounce } from '../dom.js';
 import { t } from '../i18n.js';
 import { S, api, run, serverName } from '../app.js';
+import { explain, plain } from '../errors.js';
 
 const PROTOCOLS = [
   ['vless', 'VLESS'], ['vmess', 'VMess'], ['trojan', 'Trojan'], ['shadowsocks', 'Shadowsocks'],
@@ -60,7 +61,7 @@ export async function openEditor(id, preset) {
   const text = (k, attrs = {}) => {
     const el = h('input', {
       class: `input ${attrs.mono === false ? '' : 'mono'}`, value: Array.isArray(draft[k]) ? draft[k].join(',') : (draft[k] ?? ''),
-      dir: attrs.mono === false ? undefined : 'ltr', spellcheck: 'false', autocomplete: 'off', type: attrs.type || 'text', placeholder: attrs.placeholder,
+      dir: attrs.mono === false ? undefined : 'ltr', spellcheck: 'false', autocomplete: 'off', type: attrs.type || 'text', placeholder: attrs.placeholder, 'data-key': k,
       onInput: (e) => set(k, attrs.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : attrs.list ? e.target.value.split(',').map((x) => x.trim()).filter(Boolean) : e.target.value),
     });
     return el;
@@ -131,7 +132,7 @@ export async function openEditor(id, preset) {
 
   /** A multi-line key (PEM), kept as typed; the main process turns it into one line of base64. */
   function keyArea(k, placeholder) {
-    const ta = h('textarea', { class: 'input mono', rows: 3, dir: 'ltr', spellcheck: 'false', placeholder, onInput: (e) => set(k, e.target.value) });
+    const ta = h('textarea', { class: 'input mono', rows: 3, dir: 'ltr', spellcheck: 'false', placeholder, 'data-key': k, onInput: (e) => set(k, e.target.value) });
     ta.value = draft[k] || '';
     return ta;
   }
@@ -273,7 +274,7 @@ export async function openEditor(id, preset) {
         draft = { ...s, id: draft.id };
         mode = 'form';
         renderBody();
-      } catch (e) { showErr(cleanErr(e)); }
+      } catch (e) { showErr(e); }
     };
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') fill(); });
     inp.addEventListener('paste', () => setTimeout(fill, 0));
@@ -292,7 +293,7 @@ export async function openEditor(id, preset) {
       h('div', { class: 'row' },
         h('span', { class: 'section-label grow' }, 'JSON'),
         button(t('copy'), { size: 'sm', icon: 'copy', onClick: async () => { await api.copy(ta.value); toast(t('copied'), 'success'); } }),
-        button(t('ed_format'), { size: 'sm', icon: 'code', onClick: () => { try { ta.value = JSON.stringify(JSON.parse(ta.value), null, 2); jsonText = ta.value; } catch (e) { showErr(e.message); } } })),
+        button(t('ed_format'), { size: 'sm', icon: 'code', onClick: () => { try { ta.value = JSON.stringify(JSON.parse(ta.value), null, 2); jsonText = ta.value; } catch (e) { showErr(e); } } })),
       ta,
     ];
   }
@@ -306,7 +307,7 @@ export async function openEditor(id, preset) {
       refreshPreview();
       if (rerender) renderBody();
       return true;
-    } catch (e) { showErr(e.message); return false; }
+    } catch (e) { showErr(e); return false; }
   }
 
   function renderBody() {
@@ -345,8 +346,29 @@ export async function openEditor(id, preset) {
     refreshPreview();
   }
 
-  function cleanErr(e) { return String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); }
-  function showErr(msg) { err.replaceChildren(icon('alert', 16), h('span', null, msg)); err.hidden = false; }
+  /** The error stands under the box it is about, which turns red; one about no box stands at the end. */
+  function showErr(e) {
+    const { text: msg, field: key } = explain(e);
+    clearErr();
+    const box = key ? d.body.querySelector(`[data-key="${key}"]`) : null;
+    if (box) {
+      const note = h('div', { class: 'field-warn bad', role: 'alert' }, icon('alert', 14), h('span', null, msg));
+      box.setAttribute('aria-invalid', 'true');
+      box.closest('.field').append(note);
+      box.addEventListener('input', clearErr, { once: true });
+      box.closest('.field').scrollIntoView({ block: 'center' });
+      box.focus({ preventScroll: true });
+      return;
+    }
+    err.replaceChildren(icon('alert', 16), h('span', null, msg));
+    err.hidden = false;
+    err.scrollIntoView({ block: 'nearest' });
+  }
+  function clearErr() {
+    err.hidden = true;
+    for (const x of d.body.querySelectorAll('.field-warn.bad')) x.remove();
+    for (const x of d.body.querySelectorAll('[aria-invalid]')) x.removeAttribute('aria-invalid');
+  }
 
   function outgoing() {
     const o = { ...draft };
@@ -368,9 +390,9 @@ export async function openEditor(id, preset) {
       return;
     }
     let r;
-    try { r = await api.previewServer(outgoing()); } catch (e) { r = { error: cleanErr(e) }; }
+    try { r = await api.previewServer(outgoing()); } catch (e) { r = { error: e }; }
     if (r.error) {
-      preview.replaceChildren(h('span', { class: 'section-label' }, t('ed_linkPreview')), h('div', { class: 'ed-error' }, icon('alert', 14), h('span', null, r.error)));
+      preview.replaceChildren(h('span', { class: 'section-label' }, t('ed_linkPreview')), h('div', { class: 'dim' }, plain(r.error)));
       return;
     }
     preview.replaceChildren(
@@ -394,7 +416,7 @@ export async function openEditor(id, preset) {
           await api.saveServer(outgoing());
           toast(t('t_saved'), 'success');
           d.close();
-        } catch (e) { showErr(cleanErr(e)); }
+        } catch (e) { showErr(e); }
       },
     }));
 

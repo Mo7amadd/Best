@@ -496,7 +496,12 @@ function buildPages() {
         card(null, h('dl', { class: 'kvtable' },
           h('dt', null, t('version')), h('dd', null, ltr(S.version)),
           h('dt', null, t('xrayVersion')), h('dd', null, ltr(v.xray || '—')),
-          h('dt', null, t('singboxVersion')), h('dd', null, ltr(v.singbox || '—')))),
+          h('dt', null, t('singboxVersion')), h('dd', null, ltr(v.singbox || '—'))),
+          h('span', { class: 'dim' }, t('about_free')),
+          h('div', { class: 'row', style: { flexWrap: 'wrap' } },
+            button(t('about_page'), { size: 'sm', icon: 'link', onClick: () => api.openProject() }),
+            button(t('about_report'), { size: 'sm', icon: 'alert', onClick: () => api.openProject('report') }),
+            button(t('about_license'), { size: 'sm', icon: 'info', onClick: () => api.openProject('license') }))),
       ]],
     ] },
 

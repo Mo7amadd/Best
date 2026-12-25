@@ -11,6 +11,7 @@ import { askLogin, needsLogin } from './ovpn.js';
 import { logLine } from './logs.js';
 import { profileName } from './routing.js';
 import { sortable } from '../drag.js';
+import { plain } from '../errors.js';
 
 // --------------------------------------------------------------------------- connection card
 const CORE_LABEL = { xray: 'Xray', 'sing-box': 'sing-box', mihomo: 'mihomo' };
@@ -28,6 +29,7 @@ function connectionCard() {
   else if (!active) statusText = t('st_noServer');
   else if (!running) { statusText = t('st_stopped'); statusCls = 'warn'; }
   // Only the state: the mode (system proxy, TUN) shows in the controls below, explained under them.
+  else if (S.answers === 'no') { statusText = t(engaged ? 'st_silent' : 'st_silentShort'); statusCls = 'warn'; }
   else if (engaged) { statusText = t('connected'); statusCls = 'on'; }
   else statusText = t('st_readyShort');
   // With TUN on every program goes through the tunnel: the proxy mode note would mislead then.
@@ -96,6 +98,17 @@ function connectionCard() {
         help,
         // the way to TUN: "Run as administrator" on Windows, "Install helper service" on macOS
         !S.tunAvailable ? h('button', { type: 'button', class: 'link-btn', onClick: () => api.relaunchAdmin() }, t('runAsAdmin')) : null)));
+}
+
+/** The first server that works: programs do not use it before the system proxy (or TUN) is on. */
+let offering = false;
+export async function offerProxy() {
+  const st = S.settings;
+  if (offering || S.answers !== 'yes' || st.proxyAsked || st.proxyMode !== 'off' || st.tun || document.querySelector('.overlay')) return;
+  offering = true;
+  const yes = await confirmDialog({ title: t('askProxy_title'), message: t('askProxy_body'), confirmLabel: t('askProxy_yes'), cancelLabel: t('askProxy_no') });
+  await run(() => (yes ? api.setProxyMode('on') : api.setSettings({ proxyAsked: true })));
+  offering = false;
 }
 
 /** "Exit IP 🇩🇪 1.2.3.4": the address websites see (checked through the tunnel after connecting). */
@@ -236,8 +249,8 @@ function transportText(s) {
 // Columns: the user can hide any but the name (header right-click or Settings); widths follow the window.
 const COL_WIDTH = {
   // num: as wide as the longest number of this list (every row is its own grid, so not 'auto')
-  num: '3ch', name: 'minmax(170px, 1.7fr)', address: 'minmax(110px, 1.3fr)', port: 'minmax(56px, .5fr)', protocol: 'minmax(130px, 1.1fr)',
-  delay: 'minmax(150px, 1.15fr)', udp: 'minmax(70px, .6fr)', speed: 'minmax(80px, .8fr)',
+  num: '3ch', name: 'minmax(170px, 2.2fr)', address: 'minmax(110px, 1.2fr)', port: 'minmax(56px, .3fr)', protocol: 'minmax(130px, 1.7fr)',
+  delay: 'minmax(150px, .7fr)', udp: 'minmax(70px, .4fr)', speed: 'minmax(80px, .5fr)',
 };
 const OPTIONAL_COLS = ['num', 'address', 'port', 'protocol', 'delay', 'speed'];
 function visibleCols(udp) {
@@ -372,12 +385,13 @@ function cellsOf(s, sub, isActive, cols, pos) {
   // Its place in the list as it is shown (after sorting / searching).
   num: () => h('span', { class: 'cell-num', role: 'cell' }, pos ? num(pos) : ''),
   name: () => h('span', { class: 'cell-name', role: 'cell' },
-    h('span', { class: 'n1', title: serverName(s) }, serverName(s)),
-    ui.group === 'all' ? h('span', { class: 'n2' }, sub ? sub.name : t('group_manual')) : null,
+    // dir=auto: in the Persian window a Latin name is cut at its own end
+    h('span', { class: 'n1', dir: 'auto', title: serverName(s) }, serverName(s)),
+    ui.group === 'all' ? h('span', { class: 'n2', dir: 'auto' }, sub ? sub.name : t('group_manual')) : null,
     isActive ? h('span', { class: `pill ${coreUp() ? 'accent' : 'soft'}` }, t('inUse')) : null),
   address: () => h('span', { class: 'cell-addr', role: 'cell', title: ui.hideAddr ? '' : s.address }, ui.hideAddr ? maskAddress(s.address) : s.address),
   port: () => h('span', { class: 'cell-port', role: 'cell' }, s.port ? String(s.port) : '—'),
-  protocol: () => h('span', { class: 'cell-proto', role: 'cell' }, h('span', { class: 'proto' }, protoLabel(s)), h('span', { class: 'tr', title: transportText(s) }, transportText(s)),
+  protocol: () => h('span', { class: 'cell-proto', role: 'cell' }, h('span', { class: 'proto' }, protoLabel(s)), h('span', { class: 'tr', dir: 'auto', title: transportText(s) }, transportText(s)),
     s.plain ? h('span', { class: 'plain-badge', title: `${t('unencrypted')} — ${t('unencrypted_warn')}`, 'aria-label': t('unencrypted'), role: 'img' }, icon('alert', 14)) : null),
   delay: () => h('span', { role: 'cell', class: 'delay-slot' }, delayCell(s)),
   udp: () => h('span', { role: 'cell', class: 'udp-slot' }, udpCell(s)),
@@ -480,9 +494,14 @@ async function deleteSelected() {
   if (!ids.length) return;
   const ok = await confirmDialog({ title: t('confirmDeleteTitle'), message: t('confirmDelete', { n: num(ids.length) }), confirmLabel: t('delete'), danger: true });
   if (!ok) return;
-  await run(() => api.removeServers(ids));
+  if (!(await run(() => api.removeServers(ids)))) return;
   ui.selected.clear();
-  toast(t('t_removed', { n: num(ids.length) }), 'success');
+  removedToast(ids.length);
+}
+
+function removedToast(n) {
+  const undo = { label: t('undo'), onClick: async () => { const back = await run(() => api.undoRemove()); if (back) toast(t('t_restored', { n: num(back) }), 'success'); } };
+  toast(t('t_removed', { n: num(n || 0) }), 'success', n ? 10000 : undefined, n ? undo : null);
 }
 
 async function shareServer(id) {
@@ -553,6 +572,14 @@ async function useFastest() {
   } else pickBest();
 }
 
+/** How fetching a subscription went (`r`: one answer of updateSubs, or nothing). */
+export function subToast(name, r, done = 't_subUpdated') {
+  if (!r) return;
+  if (!r.ok) toast(t('t_subFailed', { name, e: plain(r.error) }), 'error', 7000);
+  else if (r.notice) toast(t('t_subNotice', { name, e: r.notice }), 'warning', 7000); // expired or out of data
+  else toast(t(done, { name, n: num(r.count) }), 'success');
+}
+
 export async function importResult(promise) {
   const r = await run(() => promise);
   if (!r) return;
@@ -560,8 +587,7 @@ export async function importResult(promise) {
   if (r.notFound) { toast(t('t_noQr'), 'warning'); return; }
   if (r.subs) {
     for (const s of r.subs) {
-      if (s.ok) toast(t('t_subAdded', { name: s.name, n: num(s.count) }), 'success');
-      else toast(t('t_subFailed', { name: s.name, e: s.error }), 'error', 7000);
+      subToast(s.name, s, 't_subAdded');
     }
     const last = r.subs[r.subs.length - 1];
     if (last) { ui.group = last.id; localSet('group', last.id); render(); }
@@ -593,8 +619,7 @@ function removeInsecureItem() {
     label: n ? `${t('removeInsecure')} (${num(n)})` : t('removeInsecure'), icon: 'shield', danger: true, disabled: !n,
     onClick: async () => {
       if (!(await confirmDialog({ title: t('removeInsecure'), message: t('removeInsecure_confirm', { n: num(n) }), confirmLabel: t('delete'), danger: true }))) return;
-      const done = await run(() => api.removeInsecure());
-      toast(t('t_removed', { n: num(done || 0) }), 'success');
+      removedToast(await run(() => api.removeInsecure()));
     },
   };
 }
@@ -613,8 +638,8 @@ function testMenu(anchor) {
     { label: t('test_cancel'), icon: 'pause', disabled: !testing, onClick: () => api.cancelTest() },
     { label: t('test_clear'), icon: 'close', onClick: () => run(() => api.clearResults()) },
     'sep',
-    { label: t('removeDuplicates'), icon: 'copy', onClick: async () => { const n = await run(() => api.removeDuplicates()); toast(t('t_removed', { n: num(n || 0) }), 'success'); } },
-    { label: t('removeFailed'), icon: 'trash', danger: true, onClick: async () => { const n = await run(() => api.removeFailed()); toast(t('t_removed', { n: num(n || 0) }), 'success'); } },
+    { label: t('removeDuplicates'), icon: 'copy', onClick: async () => removedToast(await run(() => api.removeDuplicates())) },
+    { label: t('removeFailed'), icon: 'trash', danger: true, onClick: async () => removedToast(await run(() => api.removeFailed())) },
     removeInsecureItem(),
   ]);
 }
@@ -627,26 +652,31 @@ async function updateGroup() {
   if (btn) btn.disabled = false;
   for (const r of res || []) {
     const sub = S.subs.find((s) => s.id === r.id) || { name: '' };
-    if (r.ok) toast(t('t_subUpdated', { name: sub.name, n: num(r.count) }), 'success');
-    else toast(t('t_subFailed', { name: sub.name, e: r.error }), 'error', 7000);
+    subToast(sub.name, r);
   }
+}
+
+/** Has the panel ever told the traffic and expiry of this subscription? */
+export const subKnown = (sub) => Boolean(sub.lastUpdate);
+
+export function subExpiry(sub) {
+  if (!subKnown(sub)) return '—';
+  const end = (sub.info || {}).expire;
+  if (!end) return t('never');
+  const days = Math.ceil((end * 1000 - Date.now()) / 86400000);
+  return days < 0 ? t('expired') : t('daysLeft', { n: num(days) });
 }
 
 function subInfo(sub) {
   const i = sub.info || {};
   const used = (i.upload || 0) + (i.download || 0);
-  let exp = t('never');
-  if (i.expire) {
-    const days = Math.ceil((i.expire * 1000 - Date.now()) / 86400000);
-    exp = days < 0 ? t('expired') : t('daysLeft', { n: num(days) });
-  }
   return h('div', null, h('div', { class: 'subinfo' },
     h('b', null, sub.name),
     h('span', { class: 'usage' }, `${t('traffic')}: `,
-      i.total
-        ? [h('span', { class: 'usage-bar' }, h('span', { style: { width: `${Math.min(100, (used / i.total) * 100)}%` } })), `${formatBytes(used)} / ${formatBytes(i.total)}`]
-        : [h('span', { class: 'usage-bar unlimited', title: t('unlimited') }, h('span')), `${used ? formatBytes(used) : formatBytes(0)} / ∞`]),
-    h('span', null, `${t('expires')}: ${exp}`),
+      !subKnown(sub) ? '—' : i.total
+        ? [h('span', { class: 'usage-bar' }, h('span', { style: { width: `${Math.min(100, (used / i.total) * 100)}%` } })), ltr(`${formatBytes(used)} / ${formatBytes(i.total)}`)]
+        : [h('span', { class: 'usage-bar unlimited', title: t('unlimited') }, h('span')), ltr(`${formatBytes(used)} / ∞`)]),
+    h('span', null, `${t('expires')}: ${subExpiry(sub)}`),
     ...(sub.notice ? [] : (sub.infoNodes || []).slice(0, 3).map((n) => h('span', { class: 'dim' }, n))),
     h('span', { class: 'grow' }),
     ...subLinks(sub)),
@@ -714,6 +744,7 @@ function serversCard() {
   const groups = groupsList();
   const currentSub = S.subs.find((s) => s.id === ui.group);
   const testing = Boolean(ui.testing.kind);
+  const groupEmpty = serversInGroup().length === 0;
 
   const head = h('div', { class: 'servers-head' },
     h('div', { class: 'tabs', role: 'group', 'aria-label': t('nav_subs') },
@@ -733,11 +764,11 @@ function serversCard() {
         })),
       button(t('add'), { icon: 'plus', onClick: (e) => addMenu(e.currentTarget) }),
       h('div', { class: 'split' },
-        h('button', { type: 'button', class: 'btn split-main', disabled: testing, title: IS_MAC ? '⌘R' : 'Ctrl+R', onClick: () => serverActions.test('real') }, icon('bolt', 16), h('span', null, t('test_real'))),
-        h('button', { type: 'button', class: 'btn split-mid', 'aria-label': t('test_all'), title: `${t('test_all')}: ${t('test_all_d')}`, disabled: testing, onClick: () => serverActions.test('all') }, icon('checklist', 16)),
+        h('button', { type: 'button', class: 'btn split-main', disabled: testing || groupEmpty, title: IS_MAC ? '⌘R' : 'Ctrl+R', onClick: () => serverActions.test('real') }, icon('bolt', 16), h('span', null, t('test_real'))),
+        h('button', { type: 'button', class: 'btn split-mid', 'aria-label': t('test_all'), title: `${t('test_all')}: ${t('test_all_d')}`, disabled: testing || groupEmpty, onClick: () => serverActions.test('all') }, icon('checklist', 16)),
         h('button', { type: 'button', class: 'btn split-more', 'aria-label': t('test_more'), title: t('test_more'), onClick: (e) => testMenu(e.currentTarget) }, icon('chevron', 16, 2.2))),
       h('button', { type: 'button', class: 'btn', 'data-keep': 'update-btn', disabled: !S.subs.length, onClick: updateGroup }, icon('refresh', 16), h('span', null, t('update'))),
-      button(t('useFastest'), { variant: 'primary', icon: 'bolt', onClick: useFastest, disabled: testing })));
+      button(t('useFastest'), { variant: 'primary', icon: 'bolt', onClick: useFastest, disabled: testing || groupEmpty })));
 
   const bulk = ui.selected.size > 1 ? h('div', { class: 'bulkbar' },
     h('span', { class: 'grow' }, t('selected', { n: num(ui.selected.size) })),
@@ -747,10 +778,9 @@ function serversCard() {
     button(t('clearSelection'), { size: 'sm', variant: 'ghost', onClick: () => { ui.selected.clear(); render(); } })) : null;
 
   let content;
-  const groupEmpty = serversInGroup().length === 0;
   if (groupEmpty) {
     content = currentSub
-      ? h('div', { class: 'empty' }, h('h3', null, t('emptySub')), button(t('updateThisSub', { name: currentSub.name }), { icon: 'refresh', onClick: updateGroup }))
+      ? h('div', { class: 'empty' }, h('h3', null, currentSub.error ? plain(currentSub.error) : t('emptySub')), button(t('updateThisSub', { name: currentSub.name }), { icon: 'refresh', onClick: updateGroup }))
       : h('div', { class: 'empty' }, h('h3', null, t('emptyGroup')), h('p', null, t('emptyGroupHelp')),
         h('div', { class: 'row' },
           button(t('add_clipboard'), { variant: 'primary', icon: 'clipboard', onClick: () => importResult(api.importClipboard()) }),

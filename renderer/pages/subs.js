@@ -1,14 +1,11 @@
 // Subscriptions page and the subscription editor drawer.
 
-import { h, icon, button, toggle, drawer, field, input, select, confirmDialog, toast } from '../dom.js';
+import { h, icon, button, toggle, drawer, field, input, select, confirmDialog, toast, ltr } from '../dom.js';
 import { t, num, locale } from '../i18n.js';
 import { S, ui, api, run, render, formatBytes, go, localSet } from '../app.js';
-import { subLinks, subNotices } from './servers.js';
+import { subExpiry, subKnown, subLinks, subNotices, subToast } from './servers.js';
+import { plain } from '../errors.js';
 import { sortable } from '../drag.js';
-
-// Codes the main process gives for a failed subscription, in the user's language (else as sent).
-const SUB_ERRORS = ['FILTER_EMPTY', 'HWID_LIMIT', 'HWID_REQUIRED', 'INSECURE_REDIRECT', 'NO_VALID_SERVERS'];
-const subError = (e) => (e === 'EMPTY' ? t('emptySub') : SUB_ERRORS.includes(e) ? t(e) : e);
 
 /** `preset`: the address and name of a new subscription that came from a link. */
 export function openSubEditor(id, preset) {
@@ -59,15 +56,13 @@ export function openSubEditor(id, preset) {
       if (andUpdate) {
         const [r] = await api.updateSubs([newId]);
         const sub = S.subs.find((s) => s.id === newId) || draft;
-        if (r && r.ok) toast(t('t_subUpdated', { name: sub.name, n: num(r.count) }), 'success');
-        else if (r) toast(t('t_subFailed', { name: sub.name, e: subError(r.error) }), 'error', 7000);
+        subToast(sub.name, r);
         ui.group = newId;
         localSet('group', newId);
         go('servers');
       } else toast(t('t_saved'), 'success');
     } catch (e) {
-      const msg = String(e.message || e);
-      err.replaceChildren(icon('alert', 16), h('span', null, msg.includes('INVALID_URL') ? t('INVALID_URL') : msg));
+      err.replaceChildren(icon('alert', 16), h('span', null, plain(e)));
       err.hidden = false;
     }
   };
@@ -95,8 +90,7 @@ export async function takeLink() {
   localSet('group', known.id);
   go('servers');
   const [r] = await api.updateSubs([known.id]);
-  if (r && r.ok) toast(t('t_subUpdated', { name: known.name, n: num(r.count) }), 'success');
-  else if (r) toast(t('t_subFailed', { name: known.name, e: subError(r.error) }), 'error', 7000);
+  subToast(known.name, r);
 }
 
 async function removeSub(sub) {
@@ -112,19 +106,13 @@ async function updateOne(sub, btn) {
   btn.disabled = true;
   const [r] = (await run(() => api.updateSubs([sub.id]))) || [];
   btn.disabled = false;
-  if (r && r.ok) toast(t('t_subUpdated', { name: sub.name, n: num(r.count) }), 'success');
-  else if (r) toast(t('t_subFailed', { name: sub.name, e: subError(r.error) }), 'error', 7000);
+  subToast(sub.name, r);
 }
 
 function subCard(sub) {
   const count = S.servers.filter((s) => s.subId === sub.id).length;
   const i = sub.info || {};
   const used = (i.upload || 0) + (i.download || 0);
-  let exp = t('never');
-  if (i.expire) {
-    const days = Math.ceil((i.expire * 1000 - Date.now()) / 86400000);
-    exp = days < 0 ? t('expired') : t('daysLeft', { n: num(days) });
-  }
   let host = '';
   try { host = new URL(sub.url).host; } catch { host = sub.url; }
   const last = sub.lastUpdate ? new Date(sub.lastUpdate).toLocaleString(locale()) : t('subs_neverUpdated');
@@ -137,14 +125,14 @@ function subCard(sub) {
       toggle(sub.enabled, (v) => run(() => api.saveSub({ ...sub, enabled: v })), { label: t('sub_enabled') })),
     h('div', { class: 'sub-meta' },
       h('div', null, t('nav_servers'), h('b', null, t('subs_servers', { n: num(count) }))),
-      h('div', null, t('traffic'), h('b', null, i.total ? `${formatBytes(used)} / ${formatBytes(i.total)}` : `${formatBytes(used)} / ∞`)),
-      h('div', null, t('expires'), h('b', null, exp)),
+      h('div', null, t('traffic'), h('b', null, !subKnown(sub) ? '—' : ltr(`${formatBytes(used)} / ${i.total ? formatBytes(i.total) : '∞'}`))),
+      h('div', null, t('expires'), h('b', null, subExpiry(sub))),
       h('div', null, t('subs_auto'), h('b', null, hours ? t('subs_everyHours', { n: num(hours) }) : t('subs_manual'))),
       h('div', { style: { gridColumn: '1 / -1' } }, t('subs_lastUpdate'), h('b', null, last))),
     i.total
       ? h('div', { class: 'usage-bar', style: { width: '100%' } }, h('span', { style: { width: `${Math.min(100, (used / i.total) * 100)}%` } }))
-      : h('div', { class: 'usage-bar unlimited', style: { width: '100%' }, title: t('unlimited') }, h('span')),
-    sub.error ? h('div', { class: 'sub-err' }, subError(sub.error)) : null,
+      : h('div', { class: `usage-bar ${subKnown(sub) ? 'unlimited' : ''}`, style: { width: '100%' }, title: subKnown(sub) ? t('unlimited') : '' }, subKnown(sub) ? h('span') : null),
+    sub.error ? h('div', { class: 'sub-err' }, plain(sub.error)) : null,
     subNotices(sub),
     // The panel's support / web page links sit in the same row as the other buttons (before Delete).
     h('div', { class: 'sub-actions' },
@@ -179,8 +167,7 @@ export function renderSubs() {
             b.disabled = false;
             for (const r of res || []) {
               const sub = S.subs.find((s) => s.id === r.id) || { name: '' };
-              if (r.ok) toast(t('t_subUpdated', { name: sub.name, n: num(r.count) }), 'success');
-              else toast(t('t_subFailed', { name: sub.name, e: subError(r.error) }), 'error', 7000);
+              subToast(sub.name, r);
             }
           },
         }, icon('refresh', 16), h('span', null, t('subs_updateAll'))),

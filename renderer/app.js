@@ -1,13 +1,14 @@
 // Main window: state, theme, sidebar and page routing.
 
 import { h, mount, icon, toast, ltr } from './dom.js';
+import { errorText, plain } from './errors.js';
 import { t, setLanguage, num, IS_MAC } from './i18n.js';
-import { renderServers, onTestResult, fitConnStats, importResult } from './pages/servers.js';
+import { renderServers, onTestResult, fitConnStats, importResult, offerProxy } from './pages/servers.js';
 import { acceptDroppedFiles } from './pages/ovpn.js';
 import { renderSubs, takeLink } from './pages/subs.js';
 import { renderRouting } from './pages/routing.js';
 import { renderLogs, appendLog } from './pages/logs.js';
-import { renderConnections, paintConnections, leaveConnections } from './pages/connections.js';
+import { renderConnections, paintConnections, connectionsLog, leaveConnections } from './pages/connections.js';
 import { renderSettings } from './pages/settings.js';
 import { renderUpdates, updateCount, updatesBanner } from './pages/updates.js';
 import { installShortcuts, showShortcuts } from './shortcuts.js';
@@ -136,10 +137,8 @@ export function serversInGroup(group = ui.group) {
 }
 
 export function showError(e) {
-  const msg = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-  const [code, ...rest] = msg.split(':');
-  const known = ['PORT_BUSY', 'CORE_FAILED', 'TUN_FAILED', 'NO_SERVER', 'INVALID_URL', 'INVALID_BACKUP', 'SS_BAD_KEY', 'UPDATE_START_FAILED', 'UPDATE_UAC_DECLINED', 'CHECKSUM_MISMATCH', 'UPDATE_BAD_PACKAGE', 'FILE_NOT_CONFIG'];
-  toast(known.includes(code) || code.startsWith('OVPN_') ? t(code, { d: rest.join(':').trim() }) : t('error', { d: msg }), 'error', 6000);
+  const text = plain(e);
+  toast(text === errorText(e) ? t('error', { d: text }) : text, 'error', 7000);
 }
 
 export async function run(fn) {
@@ -321,6 +320,7 @@ function applyState(state) {
   document.body.classList.toggle('compact', S.settings.density === 'compact');
   if (langChanged) document.title = 'Best';
   render();
+  offerProxy();
 }
 
 // --------------------------------------------------------------------------- boot
@@ -338,8 +338,9 @@ async function boot() {
     ui.logs.push(entry);
     if (ui.logs.length > 2000) ui.logs.splice(0, ui.logs.length - 2000);
     appendLog(entry);
+    connectionsLog();
   });
-  api.on('toast', ({ kind, key, detail }) => toast(t(key, { d: detail }), kind, kind === 'error' ? 7000 : 4500));
+  api.on('toast', ({ kind, key, detail }) => toast(t(key, { d: kind === 'error' ? plain(detail) : detail }), kind, kind === 'error' ? 7000 : 4500));
   api.on('connections', (list) => { ui.connections = list; paintConnections(); });
   api.on('stats', (st) => {
     const had = Boolean(ui.stats);

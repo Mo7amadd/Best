@@ -3,7 +3,7 @@
 
 const {
   app, BrowserWindow, ipcMain, protocol, net: enet, session, Menu, Tray, nativeImage, screen,
-  clipboard, dialog, shell, desktopCapturer, nativeTheme, globalShortcut, systemPreferences,
+  clipboard, dialog, shell, desktopCapturer, nativeTheme, globalShortcut, systemPreferences, powerMonitor,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -21,6 +21,8 @@ const jsQR = require('jsqr');
 
 const { readJson, writeJson, dataDir, canEncrypt, allowKeychainReset } = require('./store');
 const { StatsPoller } = require('./stats');
+const { restoreRemoved } = require('./undo');
+const { ServerHealth } = require('./health');
 const loopback = require('./loopback');
 const appUpd = require('./appupdate');
 const { davClient } = require('./webdav');
@@ -308,6 +310,7 @@ function snapshot() {
     encrypted: canEncrypt(),
     portable: PORTABLE,
     exitInfo,
+    answers: health.answers, // 'yes', 'no' (connected, but the server is silent) or '' (not known)
     // Cores run as administrator only from a folder normal programs cannot change (all-users install).
     // macOS: TUN never runs the cores from a user folder as root (it will use its helper's own copy).
     secureCores: !app.isPackaged || IS_MAC || protectedInstall(),
@@ -359,8 +362,35 @@ async function connect(id) {
   await applyProxyMode();
   broadcast();
   if (settings.showExitIp) checkExitIp().catch(() => {});
+  if (canAskServer(server)) health.start();
   guardTunIpv6(effective.socksPort).catch(() => {});
 }
+
+// ------------------------------------------------------------------ does the server answer?
+// Asked through Best's own HTTP port, at the two addresses the user already uses for tests; one
+// answer is enough (either site may be blocked where the server is).
+const health = new ServerHealth(async () => {
+  const ses = session.fromPartition('best-ip');
+  await ses.setProxy(ownProxy());
+  const ask = async (url) => {
+    const res = await ses.fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(10000) });
+    if (res.status >= 500) throw new Error(`HTTP ${res.status}`); // the core's own answer to a plain http request
+  };
+  await Promise.any([...new Set([settings.testUrl, settings.ipCheckUrl])].map(ask));
+  return true;
+});
+const ownProxy = () => ({ proxyRules: `http=127.0.0.1:${settings.httpPort};https=127.0.0.1:${settings.httpPort}` });
+/** Not with a full config of the user's own ports, nor when the routing sends everything direct. */
+const canAskServer = (s) => !(s.protocol === 'custom' && !s.managedInbounds) && effRouting().mode !== 'direct';
+health.on('change', ({ lost }) => {
+  const s = activeServer();
+  if (lost) {
+    cores.log('app', '[Warning] the server has stopped answering');
+    toast('warning', 'SERVER_SILENT', s ? s.remark || s.address : '');
+  }
+  broadcast();
+});
+let openedNow = false; // a program opened a connection through the tunnel since the last second
 
 // ------------------------------------------------------------------ TUN and IPv6
 // With "IPv6 through the tunnel" on and a server that has no IPv6 exit, IPv6-first programs hang:
@@ -403,7 +433,7 @@ async function checkExitIp() {
   let info;
   try {
     const ses = session.fromPartition('best-ip');
-    await ses.setProxy({ proxyRules: `http=127.0.0.1:${settings.httpPort};https=127.0.0.1:${settings.httpPort}` });
+    await ses.setProxy(ownProxy());
     const res = await ses.fetch(settings.ipCheckUrl, { headers: { 'User-Agent': 'Mozilla/5.0' }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const text = (await res.text()).slice(0, 20000);
@@ -658,6 +688,8 @@ statsPoller.on('stats', (st, delta) => {
     const s = servers.find((x) => x.id === cores.state.serverId);
     if (s) { s.usageUp = (s.usageUp || 0) + delta.proxyUp; s.usageDown = (s.usageDown || 0) + delta.proxyDown; usageDirty = true; }
   }
+  if (st && delta) health.traffic({ up: delta.proxyUp, down: delta.proxyDown, opened: openedNow });
+  openedNow = false;
   updateTrayTooltip();
 });
 setInterval(() => { if (usageDirty) { usageDirty = false; saveServers(); } }, 60000);
@@ -669,12 +701,17 @@ function fmtRate(b) {
 cores.on('state', (st) => {
   syncStats();
   if (!st.running && exitInfo) exitInfo = null;
+  if (!st.running) health.stop();
   // A core or TUN that dies on its own is reported once (it used to be silent).
   if (st.error && st.error !== lastCoreError && ['CORE_EXITED', 'CORE_EXITED_TUN', 'TUN_EXITED'].includes(st.error)) toast('error', st.error);
   lastCoreError = st.error || '';
   broadcast();
 });
-cores.on('log', (entry) => { send('log', entry, false); logToFile(entry); });
+cores.on('log', (entry) => {
+  if (/^→ .*(?:>>|->) (?!direct|block)/.test(entry.text)) openedNow = true;
+  send('log', entry, false);
+  logToFile(entry);
+});
 
 // ------------------------------------------------------------------ servers
 
@@ -1036,6 +1073,11 @@ async function preResolveName(resolver, name) {
   return '';
 }
 
+const panelUsage = (header) => {
+  const u = parseUserInfo(header);
+  return { upload: u.upload || 0, download: u.download || 0, total: u.total || 0, expire: u.expire || 0 };
+};
+
 async function updateSub(sub) {
   const tryProxy = cores.state.running;
   // While traffic goes through Best, a failed fetch through the tunnel never falls back to a direct
@@ -1127,6 +1169,7 @@ async function updateSub(sub) {
   if (outcome === 'notice') {
     cores.log('app', `[Warning] ${tag}: the panel sent only a message (expired or out of data?); the old servers stay`);
     sub.notice = info.slice(0, 3).join(' · ');
+    sub.info = panelUsage(result.userInfo);
     sub.infoNodes = info.slice(0, 10);
     sub.lastUpdate = Date.now();
     sub.error = '';
@@ -1166,8 +1209,7 @@ async function updateSub(sub) {
   const at = firstIdx < 0 ? others.length : servers.slice(0, firstIdx).filter((s) => s.subId !== sub.id).length;
   servers = [...others.slice(0, at), ...fresh, ...others.slice(at)];
   if (activeId && !servers.some((s) => s.id === activeId)) activeId = '';
-  const ui = parseUserInfo(result.userInfo);
-  sub.info = { upload: ui.upload || 0, download: ui.download || 0, total: ui.total || 0, expire: ui.expire || 0 };
+  sub.info = panelUsage(result.userInfo);
   {
     const added = fresh.filter((x) => !old.has(serverKey(x))).length;
     const gb = (n) => `${(n / 1073741824).toFixed(2)} GB`;
@@ -1619,7 +1661,7 @@ function createTray() {
 const ipcActions = {
   async setProxyMode(mode) {
     if (!['off', 'on', 'pac', 'keep'].includes(mode)) return;
-    settings = { ...settings, proxyMode: mode, lastOnMode: mode === 'on' || mode === 'pac' ? mode : settings.lastOnMode };
+    settings = { ...settings, proxyMode: mode, proxyAsked: true, lastOnMode: mode === 'on' || mode === 'pac' ? mode : settings.lastOnMode };
     saveSettings();
     await applyProxyMode();
     broadcast();
@@ -1728,10 +1770,30 @@ function registerIpc() {
     if (clean.id === activeId) await restartIfRunning();
     return clean.id;
   });
+  // The last deletion can be undone (until Best closes, or something else is deleted).
+  let lastRemoval = null;
+  const removeWhere = (gone) => {
+    const before = servers;
+    servers = before.filter((s) => !gone(s));
+    const removed = before.filter((s) => !servers.includes(s)).map((s) => s.id);
+    if (removed.length) lastRemoval = { before, removed, activeId };
+    return removed.length;
+  };
+  handle('server:undoRemove', () => {
+    if (!lastRemoval) return 0;
+    const { before, removed, activeId: wasActive } = lastRemoval;
+    lastRemoval = null;
+    const count = servers.length;
+    servers = restoreRemoved(before, removed, servers).map((s) => (s.subId && !subs.some((x) => x.id === s.subId) ? { ...s, subId: '' } : s));
+    if (!activeId && removed.includes(wasActive)) activeId = wasActive;
+    saveServers();
+    broadcast();
+    return servers.length - count;
+  });
   handle('server:remove', async (list) => {
     const set = new Set(ids(list));
     const wasActive = set.has(activeId);
-    servers = servers.filter((s) => !set.has(s.id));
+    removeWhere((s) => set.has(s.id));
     if (wasActive) { activeId = ''; if (cores.state.running) await disconnect(); }
     saveServers();
     broadcast();
@@ -1748,27 +1810,24 @@ function registerIpc() {
   });
   handle('server:removeDuplicates', () => {
     const seen = new Set();
-    const before = servers.length;
-    servers = servers.filter((s) => { const k = serverKey(s); if (seen.has(k) && s.id !== activeId) return false; seen.add(k); return true; });
+    const n = removeWhere((s) => { const k = serverKey(s); if (seen.has(k) && s.id !== activeId) return true; seen.add(k); return false; });
     saveServers();
     broadcast();
-    return before - servers.length;
+    return n;
   });
   // Unencrypted servers at public addresses (VLESS / Trojan without TLS or REALITY): never the one in use.
   handle('server:removeInsecure', () => {
-    const before = servers.length;
-    servers = servers.filter((s) => !(isInsecure(s) && s.id !== activeId));
-    if (before !== servers.length) cores.log('app', `${before - servers.length} unencrypted server(s) removed`);
+    const n = removeWhere((s) => isInsecure(s) && s.id !== activeId);
+    if (n) cores.log('app', `${n} unencrypted server(s) removed`);
     saveServers();
     broadcast();
-    return before - servers.length;
+    return n;
   });
   handle('server:removeFailed', () => {
-    const before = servers.length;
-    servers = servers.filter((s) => !(s.delay === -1 && s.id !== activeId));
+    const n = removeWhere((s) => s.delay === -1 && s.id !== activeId);
     saveServers();
     broadcast();
-    return before - servers.length;
+    return n;
   });
   handle('server:move', (id, where) => {
     const idx = servers.findIndex((s) => s.id === ids(id)[0]);
@@ -1960,10 +2019,11 @@ function registerIpc() {
   handle('sys:tunHelperRemove', () => removeTunHelper());
   handle('sys:tunHelperCheck', () => refreshTunHelper());
   handle('sys:openDataFolder', () => shell.openPath(dataDir()));
-  // Best's own GitHub page: a fixed address from package.json, nothing the page passes in.
-  handle('sys:openProject', async () => {
+  // Best's own pages on GitHub: fixed addresses, the page only says which one.
+  handle('sys:openProject', async (which) => {
     if (!appUpd.REPO_OK) return false;
-    await shell.openExternal(`https://github.com/${appUpd.REPO}`);
+    const page = { report: '/issues', license: '/blob/main/LICENSE' }[which] || '';
+    await shell.openExternal(`https://github.com/${appUpd.REPO}${page}`);
     return true;
   });
   handle('sys:copy', async (text) => { await clipboard.writeText(String(text || '').slice(0, 100000)); return true; });
@@ -2119,6 +2179,8 @@ app.whenReady().then(async () => {
   activateFrom = Date.now() + 1500;
   applyLoginItem();
   scheduleSubUpdates();
+  // Awake again: the connection may have died meanwhile (the network needs a moment first).
+  powerMonitor.on('resume', () => setTimeout(() => { if (health.answers) health.check(); }, 5000));
   applyGlobalHotkey();
   nativeTheme.on('updated', () => {
     if (settings.theme !== 'system') return;

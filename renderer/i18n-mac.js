@@ -4,6 +4,8 @@
 
 export const MAC = {
   fa: {
+    askProxy_title: 'پروکسی مک روشن شود؟',
+    askProxy_body: 'سرور آماده است، ولی مرورگرها و برنامه‌ها هنوز از آن استفاده نمی‌کنند. با روشن شدن پروکسی مک، از همین سرور رد می‌شوند. هر وقت خواستید، از «پروکسی سیستم» در همین صفحه عوضش کنید.',
     proxyHelp_off: 'پروکسی مک خاموش است. فقط برنامه‌هایی که خودتان روی {socks} یا {http} تنظیم کنید از تونل رد می‌شوند.',
     proxyHelp_on: 'برنامه‌هایی که از تنظیم پروکسی مک پیروی می‌کنند (Safari، Chrome و…) از تونل رد می‌شوند.',
     proxyHelp_keep: 'Best به تنظیم پروکسی مک دست نمی‌زند.',
@@ -25,7 +27,7 @@ export const MAC = {
     autoStart: 'اجرا با ورود به مک',
     startMinimized: 'شروع در پس‌زمینه (نوار منو)',
     closeToTray: 'بستن پنجره = ماندن در نوار منو',
-    local_help: 'Best روی خود کامپیوترتان دو «در ورودی» باز می‌کند: SOCKS و HTTP. هر برنامه‌ای که ترافیکش را به این دو پورت بفرستد، از تونل رد می‌شود. وقتی «پروکسی سیستم» را روشن می‌کنید، Best مک و مرورگرها را خودکار به پورت HTTP وصل می‌کند؛ پس معمولاً لازم نیست به این‌ها دست بزنید. فقط اگر برنامه‌ی دیگری (مثلاً v2rayN) همین پورت‌ها را گرفته، عددشان را عوض کنید.',
+    local_help: 'Best روی خود کامپیوترتان دو «در ورودی» باز می‌کند: SOCKS و HTTP. هر برنامه‌ای که ترافیکش را به این دو پورت بفرستد، از تونل رد می‌شود. وقتی «پروکسی سیستم» را روشن می‌کنید، Best مک و مرورگرها را خودکار به پورت HTTP وصل می‌کند؛ پس معمولاً لازم نیست به این‌ها دست بزنید. فقط اگر برنامه‌ی دیگری همین پورت‌ها را گرفته، عددشان را عوض کنید.',
     encryptionOn: 'سرورها و اشتراک‌ها با Keychain مک رمزگذاری می‌شوند و فقط روی همین حساب کاربری باز می‌شوند.',
     encryptionOff: 'Keychain مک در دسترس نیست (یا اجازه‌اش داده نشد)؛ داده‌ها بدون رمز ذخیره می‌شوند.',
     UPDATE_TASK_FAILED: 'به‌روزرسانی به {d} انجام نشد؛ همین نسخه اجرا شد. دوباره امتحان کنید یا نسخه‌ی تازه را از صفحه‌ی گیت‌هاب دانلود کنید.',
@@ -42,6 +44,8 @@ export const MAC = {
     t_screenPermission: 'برای اسکن QR، به Best اجازه‌ی ضبط صفحه بدهید: System Settings › Privacy & Security › Screen Recording (همین صفحه باز شد)، بعد Best را ببندید و دوباره باز کنید.',
   },
   en: {
+    askProxy_title: 'Turn on the macOS proxy?',
+    askProxy_body: 'The server is ready, but your browser and programs do not use it yet. With the macOS proxy on, they go through this server. You can change it at any time under “System proxy” on this page.',
     proxyHelp_off: 'macOS proxy is off. Only apps you point at {socks} or {http} use the tunnel.',
     proxyHelp_on: 'Apps that follow the macOS proxy setting (Safari, Chrome, etc.) go through the tunnel.',
     proxyHelp_keep: 'Best leaves your macOS proxy setting as it is.',
@@ -63,7 +67,7 @@ export const MAC = {
     autoStart: 'Open at login',
     startMinimized: 'Start in the menu bar',
     closeToTray: 'Closing the window keeps Best in the menu bar',
-    local_help: 'Best opens two entry points on your own computer: SOCKS and HTTP. Any app that sends its traffic to these ports goes through the tunnel. Turning on “System proxy” points macOS and your browsers at the HTTP port automatically, so you normally never need to touch these. Change the numbers only if another program (for example v2rayN) already uses the same ports.',
+    local_help: 'Best opens two entry points on your own computer: SOCKS and HTTP. Any app that sends its traffic to these ports goes through the tunnel. Turning on “System proxy” points macOS and your browsers at the HTTP port automatically, so you normally never need to touch these. Change the numbers only if another program already uses the same ports.',
     encryptionOn: 'Servers and subscriptions are encrypted with the macOS Keychain and only open on this user account.',
     encryptionOff: 'The macOS Keychain is unavailable (or access was declined); data is stored unencrypted.',
     UPDATE_TASK_FAILED: 'The update to {d} did not complete; this version is still running. Try again, or download the new version from the GitHub page.',
@@ -80,6 +84,8 @@ export const MAC = {
     t_screenPermission: 'To scan a QR code, allow Best to record the screen: System Settings › Privacy & Security › Screen Recording (the page is open), then quit Best and open it again.',
   },
   ru: {
+    askProxy_title: 'Включить прокси macOS?',
+    askProxy_body: 'Сервер готов, но браузер и программы пока его не используют. Если включить прокси macOS, они пойдут через этот сервер. Изменить это можно в любой момент в разделе «Системный прокси» на этой странице.',
     proxyHelp_off: 'Прокси macOS выключен. Через туннель идут только приложения, которые вы сами направите на {socks} или {http}.',
     proxyHelp_on: 'Приложения, которые следуют настройке прокси macOS (Safari, Chrome и др.), идут через туннель.',
     proxyHelp_keep: 'Best не трогает настройку прокси macOS.',
@@ -101,7 +107,7 @@ export const MAC = {
     autoStart: 'Открывать при входе в систему',
     startMinimized: 'Запускать в строке меню',
     closeToTray: 'При закрытии окна Best остаётся в строке меню',
-    local_help: 'Best открывает на вашем компьютере две точки входа: SOCKS и HTTP. Любое приложение, отправляющее трафик на эти порты, работает через туннель. При включении «Системного прокси» macOS и браузеры автоматически направляются на HTTP-порт, поэтому обычно эти настройки трогать не нужно. Меняйте номера, только если те же порты уже занимает другая программа (например, v2rayN).',
+    local_help: 'Best открывает на вашем компьютере две точки входа: SOCKS и HTTP. Любое приложение, отправляющее трафик на эти порты, работает через туннель. При включении «Системного прокси» macOS и браузеры автоматически направляются на HTTP-порт, поэтому обычно эти настройки трогать не нужно. Меняйте номера, только если те же порты уже занимает другая программа.',
     encryptionOn: 'Серверы и подписки зашифрованы с помощью связки ключей macOS (Keychain) и открываются только в этой учётной записи.',
     encryptionOff: 'Связка ключей macOS недоступна (или доступ не разрешён); данные хранятся в незашифрованном виде.',
     UPDATE_TASK_FAILED: 'Обновление до {d} не завершилось; запущена прежняя версия. Попробуйте ещё раз или скачайте новую версию со страницы GitHub.',
@@ -118,6 +124,8 @@ export const MAC = {
     t_screenPermission: 'Чтобы сканировать QR-код, разрешите Best запись экрана: Системные настройки › Конфиденциальность и безопасность › Запись экрана (страница уже открыта), затем закройте Best и откройте снова.',
   },
   zh: {
+    askProxy_title: '开启 macOS 代理？',
+    askProxy_body: '服务器已就绪，但浏览器和其他程序尚未使用它。开启 macOS 代理后，它们会通过此服务器联网。你可以随时在本页的“系统代理”中更改。',
     proxyHelp_off: 'macOS 代理已关闭。只有你手动指向 {socks} 或 {http} 的应用才会通过隧道。',
     proxyHelp_on: '遵循 macOS 代理设置的应用（Safari、Chrome 等）会通过隧道。',
     proxyHelp_keep: 'Best 不会改动你的 macOS 代理设置。',
@@ -139,7 +147,7 @@ export const MAC = {
     autoStart: '登录时打开',
     startMinimized: '启动到菜单栏',
     closeToTray: '关闭窗口时将 Best 保留在菜单栏',
-    local_help: 'Best 在你的电脑上开放两个入口：SOCKS 和 HTTP。任何把流量发送到这些端口的应用都会通过隧道。开启“系统代理”会自动让 macOS 和浏览器使用 HTTP 端口，所以通常无需改动这些设置。只有当其他程序（例如 v2rayN）已经占用了相同端口时才需要修改端口号。',
+    local_help: 'Best 在你的电脑上开放两个入口：SOCKS 和 HTTP。任何把流量发送到这些端口的应用都会通过隧道。开启“系统代理”会自动让 macOS 和浏览器使用 HTTP 端口，所以通常无需改动这些设置。只有当其他程序已经占用了相同端口时才需要修改端口号。',
     encryptionOn: '服务器和订阅使用 macOS 钥匙串（Keychain）加密，只能在此用户帐户下打开。',
     encryptionOff: 'macOS 钥匙串不可用（或未获允许）；数据以未加密方式保存。',
     UPDATE_TASK_FAILED: '更新到 {d} 未完成；仍在运行当前版本。请重试，或从 GitHub 页面下载新版本。',

@@ -60,19 +60,28 @@ function statusOf(item, id) {
   return h('span', { class: 'dim' }, t('upd_notChecked'));
 }
 
+/** Lists are versioned by the time they were made ("202612050636"): shown as a date. */
+function versionText(v) {
+  const d = /^(20\d\d)(\d\d)(\d\d)(\d{4}|\d{6})?$/.exec(v || '');
+  return d ? new Date(Date.UTC(d[1], d[2] - 1, d[3])).toLocaleDateString(locale(), { dateStyle: 'medium', timeZone: 'UTC' }) : v || '—';
+}
+function version(v) {
+  const text = versionText(v);
+  return v && text !== v ? h('bdi', { title: v }, text) : ltr(text, 'mono');
+}
+
 function row(r) {
   const item = (S.updates && S.updates.items && S.updates.items[r.id]) || null;
-  const current = item && item.current ? (item.current === 'bundled' ? t('upd_bundled') : item.current) : '—';
   return h('div', { class: 'upd-row' },
     h('div', { class: 'upd-name' },
       h('b', null, r.name),
       h('span', { class: 'dim' }, t(r.desc)),
       h('span', { class: 'upd-repo' }, ltr(`github.com/${r.repo}`, 'mono'))),
     h('div', { class: 'upd-ver' },
-      h('span', { class: 'dim' }, t('upd_current')), h('b', null, ltr(current, 'mono')),
+      h('span', { class: 'dim' }, t('upd_current')), h('b', null, item && item.current === 'bundled' ? t('upd_bundled') : version(item && item.current)),
       item && item.custom ? h('span', { class: 'chip', title: t('upd_updatedCopy_d') }, t('upd_updatedCopy')) : null),
     h('div', { class: 'upd-ver' },
-      h('span', { class: 'dim' }, t('upd_latest')), h('b', null, ltr(item && item.latest ? item.latest : '—', 'mono'))),
+      h('span', { class: 'dim' }, t('upd_latest')), h('b', null, version(item && item.latest))),
     h('div', { class: 'upd-status' }, statusOf(item, r.id)),
     h('div', { class: 'upd-actions' },
       item && item.optional && !item.installed
@@ -125,7 +134,7 @@ export function updatesBanner() {
   const onlyData = !list.some((x) => x.key === 'app');
   return h('div', { class: 'upd-banner', role: 'status', 'data-key': 'upd-banner' },
     icon('download', 18),
-    h('span', { class: 'grow' }, h('b', null, t('upd_bannerTitle')), ' ', ltr(list.map((x) => `${x.name} ${x.version}`).join(' · '))),
+    h('span', { class: 'grow' }, h('b', null, t('upd_bannerTitle')), ' ', list.map((x, i) => [i ? ' · ' : '', h('bdi', null, `${x.name} ${versionText(x.version)}`)])),
     onlyData ? button(t('upd_updateAll'), { size: 'sm', variant: 'primary', onClick: applyAll }) : null,
     button(t('upd_view'), { size: 'sm', variant: onlyData ? undefined : 'primary', onClick: () => go('updates') }),
     h('button', {

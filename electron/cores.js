@@ -157,6 +157,7 @@ class CoreProcess extends EventEmitter {
     this.child.stderr.on('data', onData);
     this.child.on('error', (e) => { this.exited = true; this.emit('line', `failed to start ${core}: ${e.message}`); this.emit('exit', -1); });
     this.child.on('exit', (code) => { this.exited = true; this.emit('exit', code); });
+    this.closed = new Promise((resolve) => { this.child.on('close', resolve); }); // its last lines have been read
   }
 
   stop() {
@@ -201,7 +202,7 @@ class CoreManager extends EventEmitter {
       .replace(/^[+-]\d{4} \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s+/, '')
       .replace(/^\[(Debug|Info|Warning|Error)\]\s+/, '')
       .replace(/^(DEBUG|INFO|WARN|ERROR|FATAL)\s+/, '')
-      .replace(/^from (tcp:|udp:)?127\.0\.0\.1:\d+ accepted /, '→ ');
+      .replace(/^from (tcp:|udp:)?127\.0\.0\.1:\d+ accepted (\/\/)?/, '→ ');
     const entry = { time: new Date().toTimeString().slice(0, 8), source, level, text: clean.slice(0, 2000) };
     this.logs.push(entry);
     if (this.logs.length > MAX_LOG) this.logs.splice(0, this.logs.length - MAX_LOG);
@@ -278,8 +279,9 @@ class CoreManager extends EventEmitter {
     proc.on('line', (t) => { recent.push(t); if (recent.length > 8) recent.shift(); if (!tooMuch || !tooMuch.test(t)) this.log(core, t); });
     const tunnel = openvpn ? tunnelUp(proc, serverAddresses(server).length) : null;
     if (tunnel) tunnel.catch(() => {}); // the core may fail before it is waited for
+    let starting = true; // a core that ends while starting is reported below, with its reason
     proc.on('exit', (code) => {
-      if (this.main !== proc) return;
+      if (starting || this.main !== proc) return;
       this.main = null;
       if (!this.expectedStop) {
         // TUN is deliberately left up (kill switch): nothing leaves outside the tunnel until the
@@ -304,11 +306,13 @@ class CoreManager extends EventEmitter {
       if (!replaced) this.main = null;
       await proc.stop();
       if (replaced) throw new Error('CANCELLED');
-      this.setState({ waiting: false });
+      await Promise.race([proc.closed, new Promise((r) => setTimeout(r, 500))]);
+      this.setState({ waiting: false, core: null, ...(this.tun ? { error: 'CORE_EXITED_TUN' } : {}) });
       if (/^OVPN_/.test(e.message)) throw e;
-      const detail = recent.slice(-3).join(' | ');
+      const detail = recent.slice(-3).join(' | ').slice(-280); // the reason stands at the end
       throw new Error(`CORE_FAILED:${detail || e.message}`);
     }
+    starting = false;
     if (mihomoFiles) mihomoFiles.cleanup();
     this.setState({ running: true, waiting: false, switching: false, core, serverId: server.id, error: '' });
     if (tun && !this.tun) await this.startTun(settings);

@@ -1,9 +1,11 @@
 // Live connections (sing-box / mihomo): where each app connection goes, through which rule and
-// outbound, how much it moved, with a button to close it. Xray has no such interface.
+// outbound, how much it moved, with a button to close it. Xray has no such interface: its page lists
+// the destinations from its log instead (see destinations.js).
 
 import { h, icon, button, toast } from '../dom.js';
 import { t, num } from '../i18n.js';
 import { S, ui, api, run, formatBytes, coreUp } from '../app.js';
+import { destinations } from '../destinations.js';
 
 const view = { query: '', sort: 'start' };
 
@@ -24,6 +26,20 @@ function rows() {
   return list.slice(0, 500);
 }
 
+const routePill = (route) => h('span', { class: `pill ${{ direct: 'soft', block: '', proxy: 'accent' }[route]}` }, t(`cn_${route}`));
+
+const fromLog = () => S.core.core === 'xray';
+
+function destinationRow(d) {
+  const address = `${d.host}:${d.port}`;
+  return h('div', { class: 'trow crow', role: 'row' },
+    h('span', { class: 'c-host', title: address }, h('bdi', { dir: 'ltr', class: 'mono' }, address)),
+    h('span', { class: 'dim' }, d.network.toUpperCase()),
+    h('span', { class: 'c-chain' }, routePill(d.route)),
+    h('span', null, num(d.count)),
+    h('span', { class: 'mono dim' }, d.last));
+}
+
 function row(c) {
   const m = c.metadata || {};
   const host = m.host || m.destinationIP || '?';
@@ -32,7 +48,7 @@ function row(c) {
   return h('div', { class: 'trow crow', role: 'row' },
     h('span', { class: 'c-host', title: `${host}:${m.destinationPort}` }, h('bdi', { dir: 'ltr', class: 'mono' }, `${host}:${m.destinationPort}`), proc ? h('span', { class: 'dim' }, proc) : null),
     h('span', { class: 'dim' }, `${(m.network || '').toUpperCase()}`),
-    h('span', { class: 'c-chain', title: `${c.rule || ''} ${c.rulePayload || ''}` }, chain.includes('direct') ? h('span', { class: 'pill soft' }, t('cn_direct')) : /block|reject/.test(chain) ? h('span', { class: 'pill' }, t('cn_block')) : h('span', { class: 'pill accent' }, t('cn_proxy'))),
+    h('span', { class: 'c-chain', title: `${c.rule || ''} ${c.rulePayload || ''}` }, routePill(chain.includes('direct') ? 'direct' : /block|reject/.test(chain) ? 'block' : 'proxy')),
     h('span', { class: 'mono' }, `↓ ${formatBytes(c.download)}`),
     h('span', { class: 'mono dim' }, `↑ ${formatBytes(c.upload)}`),
     h('span', { class: 'dim' }, duration(c.start)),
@@ -43,35 +59,48 @@ function row(c) {
 export function paintConnections() {
   const body = document.getElementById('conn-body');
   if (!body) return;
-  const list = rows();
-  body.replaceChildren(...(list.length ? list.map(row) : [h('div', { class: 'empty' }, h('p', null, t('cn_none')))]));
+  const all = fromLog() ? destinations(ui.logs) : ui.connections || [];
+  const q = view.query.trim().toLowerCase();
+  const list = !fromLog() ? rows().map(row) : all.filter((d) => `${d.host}:${d.port}`.toLowerCase().includes(q)).slice(0, 500).map(destinationRow);
+  body.replaceChildren(...(list.length ? list : [h('div', { class: 'empty' }, h('p', null, t('cn_none')))]));
   const c = document.getElementById('conn-count');
-  if (c) c.textContent = t('cn_count', { n: num((ui.connections || []).length) });
+  if (c) c.textContent = countText(all.length);
+}
+const countText = (n) => t(fromLog() ? 'cn_countDest' : 'cn_count', { n: num(n) });
+
+/** A new log line: with Xray the page is drawn from the log (at most twice a second). */
+let painting = 0;
+export function connectionsLog() {
+  if (painting || !fromLog() || !document.getElementById('conn-body')) return;
+  painting = setTimeout(() => { painting = 0; paintConnections(); }, 500);
 }
 
 export function renderConnections() {
   const running = coreUp();
-  const supported = running && S.core.core !== 'xray'; // sing-box and mihomo
+  const xray = running && fromLog();
+  const supported = running && !xray; // closing and sizes: sing-box and mihomo
   if (!ui.connWatching) { ui.connWatching = true; api.watchConnections(true); }
   const head = h('div', { class: 'page-head' },
     h('div', null, h('h1', null, t('nav_connections')), h('p', null, t('cn_help'))),
     h('div', { class: 'row' },
-      h('span', { id: 'conn-count', class: 'dim' }, t('cn_count', { n: num((ui.connections || []).length) })),
+      h('span', { id: 'conn-count', class: 'dim' }, countText((ui.connections || []).length)),
       button(t('cn_closeAll'), { icon: 'close', variant: 'ghost', disabled: !supported, onClick: async () => { if (await run(() => api.closeConnection('all'))) toast(t('cn_closedAll'), 'success'); } })));
-  if (!supported) {
+  if (!running) {
     return h('div', { class: 'page' }, head, h('section', { class: 'card card-pad' },
-      h('div', { class: 'note' }, icon('info', 16), h('span', null, running ? t('cn_xray') : t('cn_notRunning')))));
+      h('div', { class: 'note' }, icon('info', 16), h('span', null, t('cn_notRunning')))));
   }
   const search = h('input', { class: 'input', type: 'search', placeholder: t('cn_search'), value: view.query, 'data-keep': 'conn-search', onInput: (e) => { view.query = e.target.value; paintConnections(); } });
   const sortBtn = (k, label) => h('button', { type: 'button', class: `th-sort ${view.sort === k ? 'on' : ''}`, onClick: () => { view.sort = k; paintConnections(); } }, label);
   const body = h('div', { id: 'conn-body' });
   const page = h('div', { class: 'page', 'data-scroll': 'page-conn' }, head,
+    xray ? h('div', { class: 'note' }, icon('info', 16), h('span', null, t(S.settings.logLevel === 'none' ? 'cn_xrayNoLog' : 'cn_xray'))) : null,
     h('section', { class: 'card servers' },
       h('div', { class: 'toolbar' }, h('div', { class: 'grow' }, search)),
-      h('div', { class: 'table-wrap' }, h('div', { class: 'table conn-table', role: 'table' },
+      h('div', { class: 'table-wrap' }, h('div', { class: `table conn-table ${xray ? 'from-log' : ''}`, role: 'table' },
         h('div', { class: 'trow thead crow', role: 'row' },
           h('span', null, t('cn_host')), h('span', null, t('cn_net')), h('span', null, t('cn_route')),
-          sortBtn('down', t('download')), sortBtn('up', t('upload')), sortBtn('start', t('cn_time')), h('span')),
+          xray ? [h('span', null, t('cn_times')), h('span', null, t('cn_last'))]
+            : [sortBtn('down', t('download')), sortBtn('up', t('upload')), sortBtn('start', t('cn_time')), h('span')]),
         body))));
   queueMicrotask(paintConnections);
   return page;

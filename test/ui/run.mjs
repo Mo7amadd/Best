@@ -21,7 +21,7 @@ fs.mkdirSync(path.join(dataRoot, 'data'));
 const base = 21000 + Math.floor(Math.random() * 3000);
 fs.writeFileSync(path.join(dataRoot, 'data', 'settings.json'), JSON.stringify({
   language: 'fa', socksPort: base, httpPort: base + 1, pacPort: base + 2, lanSocksPort: base + 3, lanHttpPort: base + 4,
-  proxyMode: 'off', autoCheckUpdates: false, autoStart: false, closeToTray: false, globalHotkey: false, sidebarCollapsed: false,
+  proxyMode: 'off', proxyAsked: true, autoCheckUpdates: false, autoStart: false, closeToTray: false, globalHotkey: false, sidebarCollapsed: false,
 }));
 const cdpPort = await freePort();
 const mainPort = await freePort(); // the main process (to minimize / restore the real window)
@@ -1038,6 +1038,35 @@ try {
     assert(!(await ev(`Boolean(document.querySelector('.overlay, .drawer'))`)), 'editor did not close');
   });
 
+  await check('server editor: saving an empty form marks the first empty box, in view', async () => {
+    await ev(`import(new URL('pages/editor.js', document.baseURI).href).then((m) => { m.openEditor(); })`); await wait(500);
+    await ev(`document.querySelector('.drawer .btn.primary').click()`); await wait(400);
+    const r = await ev(`(() => { const box = document.querySelector('[data-key="address"]'), note = box.closest('.field').querySelector('.field-warn.bad'); const b = note && note.getBoundingClientRect(); return { red: box.getAttribute('aria-invalid'), focused: document.activeElement === box, text: note && note.textContent, inView: Boolean(b) && b.top > 0 && b.bottom < innerHeight }; })()`);
+    assert(r.red === 'true' && r.focused && r.inView && r.text && !/empty address/.test(r.text), JSON.stringify(r));
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(400);
+  });
+
+  await check('deleting servers can be undone from the message: they come back to their places', async () => {
+    const order = () => ev(`best.getState().then((s) => s.servers.map((x) => x.remark).join())`);
+    await ev(`best.importText(['one', 'two', 'three'].map((n, i) => 'vless://b831381d-6324-4d53-ad4f-8cda48b30811@undo' + i + '.example:443?security=tls&type=tcp#undo-' + n).join('\\n'))`); await wait(400);
+    const before = await order();
+    await ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); m.ui.selected = new Set(m.S.servers.filter((s) => s.remark === 'undo-two').map((s) => s.id)); m.render(); document.querySelector('.table-wrap').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); })()`); await wait(400);
+    await ev(`document.querySelector('.modal-actions .btn.danger').click()`); await wait(500);
+    assert(!(await order()).includes('undo-two'), 'not deleted');
+    await ev(`document.querySelector('.toast .btn').click()`); await wait(500);
+    assert((await order()) === before, 'the order changed');
+    await ev(`best.getState().then((s) => best.removeServers(s.servers.filter((x) => /^undo-/.test(x.remark)).map((x) => x.id)))`); await wait(300);
+  });
+
+  await check('a long menu in a low window stays inside it and scrolls', async () => {
+    await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 560, deviceScaleFactor: 1, mobile: false }); await wait(300);
+    await ev(`document.querySelector('.split-more').click()`); await wait(300);
+    const r = await ev(`(() => { const m = document.querySelector('.menu'), b = m.getBoundingClientRect(); m.scrollTop = 9999; const last = m.lastElementChild.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, last: last.bottom, h: innerHeight }; })()`);
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 820, deviceScaleFactor: 1, mobile: false }); await wait(700);
+    assert(r.top >= 0 && r.bottom <= r.h && r.last <= r.bottom, JSON.stringify(r));
+  });
+
   await check('server editor: a MASQUE server is filled with the keyboard, WARP switches the sign-in fields, it saves and has a share link', async () => {
     const T = (k) => ev(`import(new URL('i18n.js', document.baseURI).href).then((m) => m.t(${JSON.stringify(k)}))`);
     const [lAddr, lUser, lPass, lRemark, lWarp, lWarpKey, lSave, lShare, lCopy] = await Promise.all(['f_address', 'f_username', 'f_password', 'f_remark', 'f_warp', 'f_warpPrivateKey', 'save', 'm_share', 'm_copyLink'].map(T));
@@ -1133,7 +1162,7 @@ try {
   });
 
   await check('switching to another server with Enter: the page does not jump', async () => {
-    await ev(`best.importText(['a', 'b'].map((n, i) => 'vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:' + (13 + i) + '?security=none&type=tcp#ui-jump-' + n).join('\\n'))`);
+    await ev(`best.importText(['a', 'b'].map((n, i) => 'vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:' + (33 + i) + '?security=none&type=tcp#ui-jump-' + n).join('\\n'))`);
     const [a, b] = await ev(`best.getState().then((s) => ['a', 'b'].map((n) => s.servers.find((x) => x.remark === 'ui-jump-' + n).id))`);
     await ev(`best.connect(${JSON.stringify(a)})`);
     await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`);

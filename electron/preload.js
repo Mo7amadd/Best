@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('best', {
   getServer: invoke('server:get'),
   saveServer: invoke('server:save'),
   removeServers: invoke('server:remove'),
+  undoRemove: invoke('server:undoRemove'),
   duplicateServer: invoke('server:duplicate'),
   removeDuplicates: invoke('server:removeDuplicates'),
   removeFailed: invoke('server:removeFailed'),

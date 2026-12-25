@@ -328,25 +328,32 @@ export function showMenu(anchorOrPoint, items, opts = {}) {
   openMenuAnchor = anchorOrPoint instanceof Element ? anchorOrPoint : null;
   openMenuClose = opts.onClose || null;
   const mw = menu.offsetWidth; const mh = menu.offsetHeight;
-  let x; let y; let above = 0;
+  let x; let y; let above = 0; let room = 0;
   if (anchorOrPoint instanceof Element) {
     const r = anchorOrPoint.getBoundingClientRect();
     const rtl = document.documentElement.dir === 'rtl';
     x = rtl ? r.right - mw : r.left;
     y = r.bottom + 6;
-    if (y + mh > window.innerHeight - 8) { y = r.top - mh - 6; above = r.top - 6; }
+    // Where it does not fit it opens to the side with more room and scrolls inside.
+    const below = window.innerHeight - 8 - y;
+    if (mh > below) {
+      if (r.top - 14 > below) { y = r.top - mh - 6; above = r.top - 6; } else room = below;
+    }
   } else {
     x = anchorOrPoint.x; y = anchorOrPoint.y;
     if (document.documentElement.dir === 'rtl') x -= mw;
   }
   x = Math.max(8, Math.min(x, window.innerWidth - mw - 8));
-  y = Math.max(8, Math.min(y, window.innerHeight - mh - 8));
+  if (!room) y = Math.max(8, Math.min(y, window.innerHeight - mh - 8));
   menu.style.left = `${x}px`;
   // Opened upwards: pin the bottom edge to the button so a filtered (shorter) list stays attached.
   if (above) {
     menu.style.bottom = `${window.innerHeight - above}px`;
     menu.style.maxHeight = `${above - 8}px`;
-  } else menu.style.top = `${y}px`;
+  } else {
+    menu.style.top = `${y}px`;
+    if (room) menu.style.maxHeight = `${room}px`;
+  }
   const first = menu.querySelector('.menu-item.checked') || menu.querySelector('.menu-item:not([disabled])');
   if (searchBox) {
     searchBox.focus();
@@ -380,12 +387,15 @@ window.addEventListener('resize', closeMenu);
 
 const toastHost = () => document.getElementById('toasts') || document.body.appendChild(h('div', { id: 'toasts', class: 'toasts', 'aria-live': 'polite' }));
 
-export function toast(message, kind = 'info', ms = 4200) {
+/** `action`: { label, onClick }, a button in the message (such as Undo). */
+export function toast(message, kind = 'info', ms = 4200, action = null) {
+  const leave = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); };
   const el = h('div', { class: `toast toast-${kind}`, role: kind === 'error' ? 'alert' : 'status' },
     icon(kind === 'error' ? 'alert' : kind === 'success' ? 'check' : kind === 'warning' ? 'alert' : 'info', 16),
-    h('span', null, message));
+    h('span', null, message),
+    action ? button(action.label, { size: 'sm', onClick: () => { leave(); action.onClick(); } }) : null);
   toastHost().append(el);
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 250); }, ms);
+  setTimeout(leave, ms);
 }
 
 /** Modal dialog. Returns { close, el }. Focus is trapped inside while open. */
@@ -416,14 +426,14 @@ export function modal({ title, body, actions = [], wide = false, onClose }) {
   return { close, el: dialog };
 }
 
-export function confirmDialog({ title, message, confirmLabel, danger, extra }) {
+export function confirmDialog({ title, message, confirmLabel, cancelLabel, danger, extra }) {
   return new Promise((resolve) => {
     let result = false;
     modal({
       title,
       body: h('div', { class: 'stack' }, h('p', { class: 'muted' }, message), extra || null),
       actions: [
-        { label: t('cancel'), onClick: (close) => close() },
+        { label: cancelLabel || t('cancel'), onClick: (close) => close() },
         { label: confirmLabel || t('confirm'), variant: danger ? 'danger' : 'primary', onClick: (close) => { result = true; close(); } },
       ],
       onClose: () => resolve(result),

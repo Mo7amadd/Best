@@ -5,6 +5,7 @@
 .tray-brand img { width: 24px; height: 24px; border-radius: 7px; }
 .tray-status { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .tray-status.on { color: var(--accent); }
+.tray-status.warn { color: var(--fair); }
 .tray-status .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .tray-conn { display: flex; align-items: center; gap: 14px; padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
 .tray-conn .power { width: 52px; height: 52px; box-shadow: none; }
