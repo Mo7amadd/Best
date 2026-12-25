@@ -17,6 +17,10 @@ A fast, private proxy client for Windows and macOS, built on Xray, sing-box and 
 
 The SHA-256 of each file is shown next to it on the release page. Best checks it before it installs an update.
 
+**If Windows shows a blue warning:** Best has no paid code-signing certificate, so SmartScreen may say *Windows protected your PC* the first time you open the installer. Press *More info*, then *Run anyway*. Download Best only from this page; to be sure of a file, run `Get-FileHash` on it in PowerShell and compare the result with the SHA-256 on the release page.
+
+![Adding servers, testing them and connecting to the fastest](docs/screenshots/demo-en.webp)
+
 ### What it does
 
 - **Three cores, chosen for you.** Xray, sing-box and (optionally) mihomo. For each server, Best picks a core that can actually run it.
@@ -102,6 +106,10 @@ Best is free software under the [GNU General Public License v3.0 or later](LICEN
 **Всё уже внутри:** ядра Xray и sing-box входят в установщик, портативную версию и dmg для Mac, больше ничего скачивать не нужно. Дополнительное ядро mihomo ставится в один клик на странице *Обновления*.
 
 Контрольная сумма SHA-256 каждого файла указана на странице релиза. Best проверяет её перед установкой обновления.
+
+**Если Windows показывает синее предупреждение:** у Best нет платного сертификата подписи, поэтому при первом запуске установщика SmartScreen может написать «Система Windows защитила ваш компьютер». Нажмите «Подробнее», затем «Выполнить в любом случае». Скачивайте Best только с этой страницы; чтобы проверить файл, выполните для него `Get-FileHash` в PowerShell и сравните результат с SHA-256 на странице релиза.
+
+![Добавление серверов, проверка и подключение к самому быстрому](docs/screenshots/demo-ru.webp)
 
 ### Возможности
 
@@ -190,6 +198,10 @@ Best — свободная программа под лицензией [GNU Ge
 **همه‌چیز همراه برنامه است:** هسته‌های Xray و sing-box داخل نصب‌کننده، نسخه‌ی پرتابل و dmg مک هستند و لازم نیست چیز دیگری دانلود کنید. هسته‌ی اختیاری mihomo هم با یک کلیک در صفحه‌ی *به‌روزرسانی* نصب می‌شود.
 
 هش SHA-256 هر فایل در صفحه‌ی نسخه کنار آن آمده است و Best پیش از نصب هر به‌روزرسانی آن را بررسی می‌کند.
+
+**اگر ویندوز پنجره‌ی آبی هشدار نشان داد:** ‏Best گواهی امضای پولی ندارد؛ برای همین بار اول که نصب‌کننده را باز می‌کنید، شاید SmartScreen بنویسد «Windows protected your PC». روی «More info» و بعد «Run anyway» بزنید. Best را فقط از همین صفحه دانلود کنید. برای مطمئن شدن از فایل، در PowerShell دستور <code dir="ltr">Get-FileHash</code> را روی آن اجرا کنید و جواب را با SHA-256 صفحه‌ی نسخه مقایسه کنید.
+
+![اضافه کردن سرورها، تست و اتصال به سریع‌ترین](docs/screenshots/demo-fa.webp)
 
 ### امکانات
 
@@ -282,6 +294,10 @@ Best 是一款快速、注重隐私的 Windows 和 macOS 代理客户端，基�
 **一切都已包含：** 安装程序、便携版和 Mac dmg 已内置 Xray 和 sing-box 内核，无需另外下载。可选的 mihomo 内核可在“更新”页面一键安装。
 
 每个文件的 SHA-256 校验值显示在发布页面上，Best 在安装更新前会先校验。
+
+**如果 Windows 显示蓝色警告：** Best 没有付费的代码签名证书，因此首次打开安装程序时，SmartScreen 可能提示“Windows 已保护你的电脑”。请点击“更多信息”，再点击“仍要运行”。请只从本页面下载 Best；如需核对文件，可在 PowerShell 中对其运行 `Get-FileHash`，并与发布页面上的 SHA-256 进行比较。
+
+![添加服务器、测试并连接最快的服务器](docs/screenshots/demo-zh.webp)
 
 ### 功能
 
