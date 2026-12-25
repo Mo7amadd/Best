@@ -218,7 +218,7 @@ function customConfig(server, settings) {
   routing.rules = Array.isArray(routing.rules) ? routing.rules : [];
   const first = [{ type: 'field', inboundTag: [TUN_TAG], port: '53', outboundTag: 'dns-out' }];
   if (!settings.tunIpv6) {
-    if (!tags.has('best-block-v6')) c.outbounds.push({ tag: 'best-block-v6', protocol: 'blackhole' });
+    if (!tags.has('best-block-v6')) c.outbounds.push(x.blockOutbound('best-block-v6'));
     first.push({ type: 'field', inboundTag: [TUN_TAG], ip: ['::/0'], outboundTag: 'best-block-v6' });
   }
   routing.rules.unshift(...first);
