@@ -861,3 +861,30 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .sub-card.drop-after:not(.drop-x)::after { inset-inline: 10px; bottom: -9px; height: 3px; }
 .sub-card.drop-before.drop-x::after { inset-block: 10px; inset-inline-start: -9px; width: 3px; }
 .sub-card.drop-after.drop-x::after { inset-block: 10px; inset-inline-end: -9px; width: 3px; }
+/* Usage (Connections page): totals, columns per day or month, servers */
+.page-title { display: flex; align-items: center; gap: 14px; }
+.us-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.us-total { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; font-size: 12.5px; }
+.us-total b { font-size: 22px; font-weight: 600; }
+.us-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-height: 36px; margin-bottom: 12px; }
+.us-head .seg { flex: none; }
+.us-head #us-read { font-size: 12.5px; text-align: end; }
+.us-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; font-size: 11.5px; }
+.us-axis { display: flex; flex-direction: column; justify-content: space-between; margin-block: -8px; text-align: end; white-space: nowrap; }
+.us-bars { height: 180px; display: flex; border-bottom: 1px solid var(--border-strong); background: linear-gradient(var(--border), var(--border)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--border), var(--border)) 0 50% / 100% 1px no-repeat; }
+.us-bar { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: 0 1.5px; border: 0; border-radius: 4px; background: transparent; }
+.us-bar:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.us-bar i { width: 100%; max-width: 24px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--accent); }
+.us-bars.picked .us-bar[aria-pressed="false"] i { background: color-mix(in srgb, var(--accent) 35%, var(--surface)); }
+.us-days { grid-column: 2; display: flex; }
+.us-days span { flex: 1 1 0; width: 0; display: flex; justify-content: center; white-space: nowrap; }
+.us-servers { display: flex; flex-direction: column; gap: 10px; }
+.us-servers .us-head { margin-bottom: 0; }
+.us-servers p { margin: 0; }
+.us-server { display: grid; grid-template-columns: minmax(120px, 240px) minmax(0, 1fr) 84px; align-items: center; gap: 14px; font-size: 13px; }
+.us-server .us-name { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[dir="rtl"] .us-server .us-name { text-align: right; } /* a Latin name too, but cut at its own end */
+.us-server .usage-bar { width: 100%; }
+.us-server .us-size { text-align: end; white-space: nowrap; }
+.us-foot { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.us-foot .btn { margin-inline-start: auto; flex: none; }

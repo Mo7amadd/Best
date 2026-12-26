@@ -724,9 +724,10 @@ try {
       const n = await ev(`document.querySelectorAll('aside .nav-btn:not(.nav-help)').length`);
       for (let p = 0; p < n; p++) {
         await ev(`[...document.querySelectorAll('aside .nav-btn:not(.nav-help)')][${p}].click()`); await wait(450);
-        const subPages = Math.max(1, await ev(`document.querySelectorAll('.set-nav .pg').length`));
+        const TABS = '.set-nav .pg, .page-title .seg-btn'; // pages of Settings, views of Connections
+        const subPages = Math.max(1, await ev(`document.querySelectorAll('${TABS}').length`));
         for (let k = 0; k < subPages; k++) {
-        if (subPages > 1) { await ev(`document.querySelectorAll('.set-nav .pg')[${k}].click()`); await wait(300); await ev(`document.querySelectorAll('.pg-body.shown .adv:not(.open) > .adv-head').forEach((b) => b.click())`); await wait(100); }
+        if (subPages > 1) { await ev(`document.querySelectorAll('${TABS}')[${k}].click()`); await wait(300); await ev(`document.querySelectorAll('.pg-body.shown .adv:not(.open) > .adv-head').forEach((b) => b.click())`); await wait(100); }
         const r = await ev(`(() => {
           const text = document.body.innerText;
           // t() shows the key itself when a translation is missing: snake_case words like upd_help
@@ -742,6 +743,7 @@ try {
         if (r.clipped.length) bad.push(`${where}: clipped ${r.clipped.slice(0, 3).join(' | ')}`);
         if (lang === 'zh' && (!r.cjk || !/YaHei/.test(r.font))) bad.push(`${where}: Chinese text ${r.cjk} font ${r.font}`);
         }
+        await ev(`document.querySelector('.page-title .seg-btn')?.click()`);
       }
     }
     await setSettings({ language: 'fa' });
@@ -1266,7 +1268,7 @@ try {
     assert([...r.quick, ...r.stopped, r.failed].every((x) => x === 'ok'), JSON.stringify(r));
   }, 60000);
 
-  await check('the server in use dies: Best moves to a working one; not from a server the user has just chosen', async () => {
+  await check('the server in use dies: Best moves to a working one; not from a server the user has just chosen; Usage lists both', async () => {
     const xray = ['cores/xray/xray.exe', `cores-mac-${process.arch}/xray/xray`, 'cores/xray/xray'].map((f) => path.join(ROOT, 'resources', f)).find((f) => fs.existsSync(f));
     if (!xray) throw new Skip('no Xray in resources');
     // Two servers on this computer: whatever is asked through them, a small web page here answers.
@@ -1295,7 +1297,20 @@ try {
       assert(await until((s) => s.answers === 'yes', 15), 'the first server does not answer');
       cores[0].kill();
       assert(await until((s) => s.on === 'ui-alive-b' && s.answers === 'yes', 45), `not moved: ${JSON.stringify(await now())}`);
+      // Connections › Usage: what went through each of them, and the switch between the views stays put
+      await ev(`[...document.querySelectorAll('aside .nav-btn')][3].click()`); await wait(300);
+      const tabAt = () => ev(`(() => { const r = document.querySelector('.page-title .seg').getBoundingClientRect(); return [r.left, r.top].map(Math.round).join(); })()`);
+      const place = await tabAt();
+      await ev(`document.querySelectorAll('.page-title .seg-btn')[1].click()`);
+      const names = () => ev(`[...document.querySelectorAll('.us-server .us-name')].map((x) => x.textContent).sort().join()`);
+      const listed = await settle(names, (v) => v.includes('ui-alive-a') && v.includes('ui-alive-b'), 15000);
+      assert(/ui-alive-a.*ui-alive-b/.test(listed) && !/ui-alive-c/.test(listed), `servers in Usage: ${listed}`);
+      assert(await tabAt() === place, `the switch moved from ${place} to ${await tabAt()}`);
+      await ev(`[...document.querySelectorAll('.us-bar')].at(-1).click()`); await wait(200);
+      assert((await names()) === listed, 'the column of today shows other servers');
     } finally {
+      await ev(`document.querySelectorAll('.page-title .seg-btn')[0]?.click()`);
+      await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`);
       await ev(`best.disconnect()`);
       await ev(`best.setSettings({ testUrl: ${JSON.stringify(before.testUrl)} })`);
       await ev(`best.getState().then((s) => best.removeServers(s.servers.filter((x) => !${JSON.stringify(before.ids)}.includes(x.id)).map((x) => x.id)))`);

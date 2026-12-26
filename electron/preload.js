@@ -46,6 +46,8 @@ contextBridge.exposeInMainWorld('best', {
   checkExitIp: invoke('net:exitIp'),
   watchConnections: invoke('conn:watch'),
   closeConnection: invoke('conn:close'),
+  getUsage: invoke('usage:get'),
+  clearUsage: invoke('usage:clear'),
   davUpload: invoke('dav:upload'),
   davList: invoke('dav:list'),
   davRestore: invoke('dav:restore'),

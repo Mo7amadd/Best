@@ -1,0 +1,68 @@
+// The numbers behind the Usage view: the stored days (electron/usage.js) put together into the
+// last days or months, and into a list of servers. No page parts here, so tests can load it.
+
+export const DAYS = 30;
+export const MONTHS = 12;
+
+const pad = (n) => String(n).padStart(2, '0');
+const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const daysAgo = (now, n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n, 12);
+const bucket = (key, date) => ({ key, date, up: 0, down: 0, servers: {} });
+
+function add(to, servers) {
+  for (const [id, [up, down]] of Object.entries(servers || {})) {
+    to.up += up;
+    to.down += down;
+    const s = to.servers[id] || (to.servers[id] = { up: 0, down: 0 });
+    s.up += up;
+    s.down += down;
+  }
+}
+
+/** The last days, the oldest first, those without traffic too. */
+export function lastDays(days, now, count = DAYS) {
+  return Array.from({ length: count }, (_, i) => {
+    const date = daysAgo(now, count - 1 - i);
+    const b = bucket(dayKey(date), date);
+    add(b, days[b.key]);
+    return b;
+  });
+}
+
+/** The last months of the calendar the language uses (Persian: Farvardin, …), the oldest first. */
+export function lastMonths(days, now, lang, count = MONTHS) {
+  const month = new Intl.DateTimeFormat(`en-u-ca-${lang === 'fa' ? 'persian' : 'gregory'}`, { year: 'numeric', month: 'numeric' });
+  const out = [];
+  for (let n = 0; ; n++) {
+    const date = daysAgo(now, n);
+    const key = month.format(date);
+    if (!out.length || out[0].key !== key) {
+      if (out.length === count) return out;
+      out.unshift(bucket(key, date));
+    }
+    add(out[0], days[dayKey(date)]);
+  }
+}
+
+export function sum(buckets) {
+  const all = bucket('', null);
+  for (const b of buckets) add(all, Object.fromEntries(Object.entries(b.servers).map(([id, s]) => [id, [s.up, s.down]])));
+  return all;
+}
+
+/** The servers that moved the most first; those after `limit` together in one line (id ''). */
+export function topServers(total, limit = 12) {
+  const list = Object.entries(total.servers).map(([id, s]) => ({ id, ...s })).filter((s) => s.up + s.down > 0)
+    .sort((a, b) => b.up + b.down - a.up - a.down);
+  if (list.length <= limit) return list;
+  const rest = { id: '', up: 0, down: 0 };
+  for (const s of list.splice(limit - 1)) { rest.up += s.up; rest.down += s.down; }
+  return [...list, rest];
+}
+
+/** A round top for the chart: 2, 3, 4, 5 … of the unit that fits (its half is short too). */
+export function scaleTop(max) {
+  let unit = 1024 ** 2; // no smaller than 2 MB
+  while (max > unit * 800) unit *= 1024;
+  return unit * [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 40, 50, 60, 80, 100, 120, 150, 200, 300, 400, 500, 600, 800].find((n) => max <= n * unit);
+}

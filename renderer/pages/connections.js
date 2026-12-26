@@ -1,13 +1,15 @@
 // Live connections (sing-box / mihomo): where each app connection goes, through which rule and
 // outbound, how much it moved, with a button to close it. Xray has no such interface: its page lists
 // the destinations from its log instead (see destinations.js).
+// The page has a second view, Usage (see usage.js).
 
-import { h, icon, button, toast } from '../dom.js';
+import { h, icon, button, segmented, toast } from '../dom.js';
 import { t, num } from '../i18n.js';
-import { S, ui, api, run, formatBytes, coreUp } from '../app.js';
+import { S, ui, api, run, render, formatBytes, coreUp } from '../app.js';
 import { destinations } from '../destinations.js';
+import { renderUsage, leaveUsage } from './usage.js';
 
-const view = { query: '', sort: 'start' };
+const view = { tab: 'live', query: '', sort: 'start' };
 
 function duration(start) {
   const s = Math.max(0, Math.round((Date.now() - Date.parse(start)) / 1000));
@@ -79,9 +81,13 @@ export function renderConnections() {
   const running = coreUp();
   const xray = running && fromLog();
   const supported = running && !xray; // closing and sizes: sing-box and mihomo
+  const title = (help) => h('div', null,
+    h('div', { class: 'page-title' }, h('h1', null, t('nav_connections')),
+      segmented([{ value: 'live', label: t('cn_live') }, { value: 'usage', label: t('us_title') }], view.tab, (v) => { leaveConnections(); view.tab = v; render(); }, { label: t('nav_connections'), small: true })),
+    h('p', null, help));
+  if (view.tab === 'usage') return renderUsage(h('div', { class: 'page-head' }, title(t('us_help'))));
   if (!ui.connWatching) { ui.connWatching = true; api.watchConnections(true); }
-  const head = h('div', { class: 'page-head' },
-    h('div', null, h('h1', null, t('nav_connections')), h('p', null, t('cn_help'))),
+  const head = h('div', { class: 'page-head' }, title(t('cn_help')),
     h('div', { class: 'row' },
       h('span', { id: 'conn-count', class: 'dim' }, countText((ui.connections || []).length)),
       button(t('cn_closeAll'), { icon: 'close', variant: 'ghost', disabled: !supported, onClick: async () => { if (await run(() => api.closeConnection('all'))) toast(t('cn_closedAll'), 'success'); } })));
@@ -109,4 +115,5 @@ export function renderConnections() {
 /** Leaving the page stops the updates. */
 export function leaveConnections() {
   if (ui.connWatching) { ui.connWatching = false; api.watchConnections(false); }
+  leaveUsage();
 }

@@ -42,6 +42,8 @@ class StatsPoller extends EventEmitter {
     this.stop();
     this.target = target;
     this.reset();
+    // The core has just started, so its counters began at zero: the first second counts too.
+    this.last = { up: 0, down: 0, proxyUp: 0, proxyDown: 0, at: Date.now() };
     this.timer = setInterval(() => this.tick().catch(() => {}), 1000);
   }
 

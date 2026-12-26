@@ -21,6 +21,7 @@ const jsQR = require('jsqr');
 
 const { readJson, writeJson, dataDir, canEncrypt, allowKeychainReset } = require('./store');
 const { StatsPoller } = require('./stats');
+const { UsageLog } = require('./usage');
 const { restoreRemoved } = require('./undo');
 const { ServerHealth } = require('./health');
 const { AutoSwitch, candidates } = require('./autoswitch');
@@ -90,6 +91,7 @@ let routing = sanitizeRouting(readJson('routing.json', DEFAULT_ROUTING));
 let servers = [];
 let activeId = '';
 let subs = [];
+let usage = new UsageLog();
 
 function loadEncryptedState() {
   const serverDb = readJson('servers.dat', { servers: [], activeId: '' });
@@ -98,6 +100,7 @@ function loadEncryptedState() {
   activeId = servers.some((s) => s.id === serverDb.activeId) ? serverDb.activeId : '';
   subs = (readJson('subs.dat', { subs: [] }).subs || []).map(sanitizeSub).filter(Boolean);
   if (subs.some((x) => !x.name)) { nameSubs(); saveSubs(); }
+  usage = new UsageLog(readJson('usage.dat', {}));
   const secrets = readJson('secrets.dat', null);
   if (secrets && typeof secrets.lanPass === 'string') settings = sanitizeSettings({ ...settings, lanPass: secrets.lanPass, webdavPass: secrets.webdavPass || '' });
   else if (settings.lanPass) saveSettings(); // move a password from the old plain settings.json
@@ -245,6 +248,7 @@ function sanitizeSub(s) {
 }
 
 function saveServers() { writeJson('servers.dat', { servers, activeId }, { encrypt: true }); }
+function saveUsage() { if (usage.dirty) { usage.dirty = false; writeJson('usage.dat', usage, { encrypt: true }); } }
 function saveSubs() { writeJson('subs.dat', { subs }, { encrypt: true }); }
 /** settings.json stays readable; the LAN proxy password goes to the encrypted secrets.dat. */
 function saveSettings() {
@@ -734,13 +738,14 @@ statsPoller.on('stats', (st, delta) => {
   // Per-server usage (proxied bytes only), saved once a minute.
   if (st && delta && (delta.proxyUp || delta.proxyDown)) {
     const s = servers.find((x) => x.id === cores.state.serverId);
-    if (s) { s.usageUp = (s.usageUp || 0) + delta.proxyUp; s.usageDown = (s.usageDown || 0) + delta.proxyDown; usageDirty = true; }
+    if (s) { s.usageUp = (s.usageUp || 0) + delta.proxyUp; s.usageDown = (s.usageDown || 0) + delta.proxyDown; usageDirty = true; usage.add(s, delta.proxyUp, delta.proxyDown); }
   }
   if (st && delta) health.traffic({ up: delta.proxyUp, down: delta.proxyDown, opened: openedNow });
   openedNow = false;
   updateTrayTooltip();
 });
 setInterval(() => { if (usageDirty) { usageDirty = false; saveServers(); } }, 60000);
+setInterval(saveUsage, 5 * 60000);
 
 function fmtRate(b) {
   return b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB/s` : `${Math.round(b / 1e3)} KB/s`;
@@ -749,7 +754,7 @@ function fmtRate(b) {
 cores.on('state', (st) => {
   syncStats();
   if (!st.running && exitInfo) exitInfo = null;
-  if (!st.running) health.stop();
+  if (!st.running) { health.stop(); saveUsage(); }
   // A core or TUN that dies on its own is reported once (it used to be silent).
   if (st.error && st.error !== lastCoreError && ['CORE_EXITED', 'CORE_EXITED_TUN', 'TUN_EXITED'].includes(st.error)) toast('error', st.error);
   lastCoreError = st.error || '';
@@ -1565,6 +1570,7 @@ async function cleanupBeforeExit() {
   cleanedUp = true;
   if (testRun) testRun.cancelled = true;
   if (usageDirty) { usageDirty = false; saveServers(); }
+  saveUsage();
   await cores.stop();
   await safeApplyProxy('off');
   await pac.stop();
@@ -1618,6 +1624,7 @@ function createMainWindow(show) {
   mainWin.on('close', (e) => {
     if (!quitting && settings.closeToTray) { e.preventDefault(); mainWin.hide(); }
   });
+  mainWin.on('session-end', saveUsage); // Windows is shutting down
   mainWin.on('closed', () => { mainWin = null; });
 }
 
@@ -2066,6 +2073,8 @@ function registerIpc() {
   handle('upd:reset', async (id) => { if (!Object.keys(updater.state.items).includes(id)) return false; return updater.reset(id); });
   handle('net:exitIp', () => checkExitIp());
   handle('conn:watch', (on) => { watchingConnections = Boolean(on); if (!on) send('connections', [], false); return true; });
+  handle('usage:get', () => usage.toJSON());
+  handle('usage:clear', () => { usage.clear(); saveUsage(); return true; });
   handle('conn:close', async (id) => {
     const tgt = cores.statsTarget;
     if (!tgt || tgt.core === 'xray') return false;
