@@ -61,8 +61,9 @@ async function helloRecords(settings, dir) {
   let seen = Buffer.alloc(0); let got;
   const first = new Promise((resolve) => { got = resolve; });
   const srv = net.createServer((c) => { c.on('error', () => {}); c.on('data', (d) => { seen = Buffer.concat([seen, d]); setTimeout(got, 400); }); });
-  const free = net.createServer(); const socks = await listen(free); await new Promise((r) => free.close(r));
-  const port = await listen(srv);
+  const free = net.createServer(); const socks = await listen(free);
+  const port = await listen(srv); // before the other one is given back, so it cannot be the same
+  await new Promise((r) => free.close(r));
   const c = buildXrayTestConfig([server({ address: '127.0.0.1', port, sni: 'a.example' })], settings, socks);
   const file = path.join(dir, `${socks}.json`); fs.writeFileSync(file, JSON.stringify(c));
   const p = spawn(XRAY, ['run', '-c', file], { cwd: path.dirname(XRAY), stdio: 'ignore' });
@@ -74,6 +75,7 @@ async function helloRecords(settings, dir) {
       await Promise.race([first, new Promise((r) => setTimeout(r, 250))]);
       s.destroy();
     }
+    assert.ok(seen.length, 'nothing came through Xray');
     await first;
   } finally { p.kill(); srv.close(); }
   const sizes = [];
