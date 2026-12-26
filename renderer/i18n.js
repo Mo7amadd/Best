@@ -263,7 +263,7 @@ const fa = {
   us_byDay: 'روزانه',
   us_byMonth: 'ماهانه',
   us_both: '↓ ⁧{down}⁩  ↑ ⁧{up}⁩',
-  us_read: '{name}: ⁧{n}⁩ (دانلود ⁧{down}⁩، آپلود ⁧{up}⁩)',
+  us_read: '{name} · ⁧{n}⁩ (دانلود ⁧{down}⁩، آپلود ⁧{up}⁩)',
   us_hint: 'روی هر نقطه‌ی نمودار بزنید تا سرورهای همان زمان را ببینید.',
   us_servers: 'سرورها · {d}',
   us_all: 'نمایش همه',
@@ -277,6 +277,8 @@ const fa = {
   us_clearBody: 'آمار مصرف همه‌ی روزها برای همیشه پاک می‌شود. سرورها و تنظیمات دست نمی‌خورند.',
   us_cleared: 'سابقه‌ی مصرف پاک شد.',
   us_avg: 'میانگین دانلود: ⁧{n}⁩',
+  us_24: '۲۴ ساعت گذشته',
+  us_byHour: 'ساعتی',
 };
 
 const en = {
@@ -530,7 +532,7 @@ const en = {
   us_byDay: 'Daily',
   us_byMonth: 'Monthly',
   us_both: '↓ {down}  ↑ {up}',
-  us_read: '{name}: {n} (download {down}, upload {up})',
+  us_read: '{name} · {n} (download {down}, upload {up})',
   us_hint: 'Click anywhere on the chart to see the servers of that time.',
   us_servers: 'Servers · {d}',
   us_all: 'Show all',
@@ -544,6 +546,8 @@ const en = {
   us_clearBody: 'The usage of every day is deleted for good. Your servers and settings stay as they are.',
   us_cleared: 'Usage history cleared.',
   us_avg: 'Average download: {n}',
+  us_24: 'Last 24 hours',
+  us_byHour: 'Hourly',
 };
 
 const ru = {
@@ -797,7 +801,7 @@ const ru = {
   us_byDay: 'По дням',
   us_byMonth: 'По месяцам',
   us_both: '↓ {down}  ↑ {up}',
-  us_read: '{name}: {n} (загрузка {down}, отдача {up})',
+  us_read: '{name} · {n} (загрузка {down}, отдача {up})',
   us_hint: 'Нажмите на график, чтобы увидеть серверы за это время.',
   us_servers: 'Серверы · {d}',
   us_all: 'Показать все',
@@ -811,6 +815,8 @@ const ru = {
   us_clearBody: 'Данные за все дни будут удалены навсегда. Серверы и настройки не изменятся.',
   us_cleared: 'История трафика очищена.',
   us_avg: 'Средняя загрузка: {n}',
+  us_24: 'Последние 24 часа',
+  us_byHour: 'По часам',
 };
 
 const zh = {
@@ -1596,7 +1602,7 @@ const zh = {
   us_byDay: '按天',
   us_byMonth: '按月',
   us_both: '↓ {down}  ↑ {up}',
-  us_read: '{name}：{n}（下载 {down}，上传 {up}）',
+  us_read: '{name} · {n}（下载 {down}，上传 {up}）',
   us_hint: '点击图表可查看该时段的服务器。',
   us_servers: '服务器 · {d}',
   us_all: '显示全部',
@@ -1610,6 +1616,8 @@ const zh = {
   us_clearBody: '所有日期的用量将被永久删除。服务器和设置不受影响。',
   us_cleared: '用量记录已清除。',
   us_avg: '平均下载：{n}',
+  us_24: '最近 24 小时',
+  us_byHour: '按小时',
 };
 
 const DICTS = { fa, en, ru, zh };

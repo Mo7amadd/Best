@@ -1,15 +1,15 @@
-// Usage: the second view of the Connections page. How much went through the servers in the last days
-// and months, and through which. Read from the main process when it is opened and, while connected,
+// Usage: the second view of the Connections page. How much went through the servers in the last
+// hours, days and months, and through which. Read from the main process when it is opened and, while connected,
 // every few seconds; nothing runs when another page is open.
 
 import { h, svg, icon, button, segmented, toast, confirmDialog } from '../dom.js';
 import { t, locale } from '../i18n.js';
 import { S, ui, api, run, render, formatBytes } from '../app.js';
-import { lastDays, lastMonths, sum, topServers, scaleTop, smoothPath, average } from '../usage-days.js';
+import { lastHours, lastDays, lastMonths, sum, topServers, scaleTop, smoothPath, average } from '../usage-days.js';
 
 const REFRESH_MS = 10000;
-const view = { by: 'day', pick: '', point: '' }; // pick: the chosen day or month; point: the one under the mouse or focus
-let log = null; // { days, names }
+const view = { by: 'day', pick: '', point: '' }; // pick: the chosen hour, day or month; point: the one under the mouse or focus
+let log = null; // { days, hours, names }
 let timer = 0;
 let counting = false; // connected at the last look: one more look after a disconnect
 
@@ -38,8 +38,15 @@ export function leaveUsage() {
 }
 
 const date = (d, options) => new Intl.DateTimeFormat(locale(), options).format(d);
-const longName = (b) => date(b.date, view.by === 'day' ? { weekday: 'long', day: 'numeric', month: 'long' } : { month: 'long', year: 'numeric' });
-const shortName = (b) => date(b.date, view.by === 'day' ? { day: 'numeric', month: 'short' } : { month: 'short' });
+// What the chart can show: its button and its name, every how many points a time is written below,
+// that time in full and in short.
+const CHARTS = {
+  hour: { label: 'us_byHour', range: 'us_24', every: 3, long: { weekday: 'long', hour: '2-digit', minute: '2-digit' }, short: { hour: '2-digit', minute: '2-digit' }, read: (now) => lastHours(log.hours, now) },
+  day: { label: 'us_byDay', range: 'us_30', every: 5, long: { weekday: 'long', day: 'numeric', month: 'long' }, short: { day: 'numeric', month: 'short' }, read: (now) => lastDays(log.days, now) },
+  month: { label: 'us_byMonth', range: 'us_12m', every: 1, long: { month: 'long', year: 'numeric' }, short: { month: 'short' }, read: (now) => lastMonths(log.days, now, S.settings.language) },
+};
+const longName = (b) => date(b.date, CHARTS[view.by].long);
+const shortName = (b) => date(b.date, CHARTS[view.by].short);
 const size = (b) => formatBytes(b.up + b.down);
 const both = (b) => ({ down: formatBytes(b.down), up: formatBytes(b.up) });
 
@@ -86,17 +93,17 @@ function chart(buckets) {
     e.target.closest('.us-bar')?.[next > 0 ? 'nextElementSibling' : 'previousElementSibling']?.focus();
   };
   const focusable = view.pick || buckets.at(-1).key; // one Tab stop; the arrow keys walk through the rest
-  const every = view.by === 'day' ? 5 : 1;
+  const { range, every } = CHARTS[view.by];
   return h('section', { class: 'card card-pad us-chart' },
     h('div', { class: 'us-head' },
-      segmented([{ value: 'day', label: t('us_byDay') }, { value: 'month', label: t('us_byMonth') }], view.by, (v) => { view.by = v; view.pick = view.point = ''; render(); }, { label: t('us_title'), small: true }),
+      segmented(Object.entries(CHARTS).map(([value, c]) => ({ value, label: t(c.label) })), view.by, (v) => { view.by = v; view.pick = view.point = ''; render(); }, { label: t('us_title'), small: true }),
       h('span', { id: 'us-read', class: 'dim' }, line())),
     h('div', { class: 'us-plot' },
       h('div', { class: 'us-axis dim', 'aria-hidden': 'true' }, [top, top / 2, 0].map((n) => h('span', null, formatBytes(n)))),
-      h('div', { class: `us-bars ${view.pick ? 'picked' : ''}`, role: 'group', 'aria-label': t(view.by === 'day' ? 'us_30' : 'us_12m'), onMouseOver: point, onMouseLeave: point, onFocusIn: point, onFocusOut: point, onKeyDown: keys },
+      h('div', { class: `us-bars ${view.pick ? 'picked' : ''}`, role: 'group', 'aria-label': t(range), onMouseOver: point, onMouseLeave: point, onFocusIn: point, onFocusOut: point, onKeyDown: keys },
         waves(buckets, top),
         buckets.map((b) => h('button', {
-          type: 'button', class: 'us-bar', 'data-key': b.key, 'aria-pressed': String(b.key === view.pick), 'aria-label': `${longName(b)}: ${size(b)}`, tabindex: b.key === focusable ? '0' : '-1',
+          type: 'button', class: 'us-bar', 'data-key': b.key, 'aria-pressed': String(b.key === view.pick), 'aria-label': `${longName(b)} · ${size(b)}`, tabindex: b.key === focusable ? '0' : '-1',
           onClick: () => { view.pick = view.pick === b.key ? '' : b.key; render(); },
         }, ['up', 'down'].map((way) => h('i', { class: way, style: { bottom: `${(b[way] / top) * 100}%` } }))))),
       h('div', { class: 'us-days dim', 'aria-hidden': 'true' }, buckets.map((b, i) => h('span', null, (buckets.length - 1 - i) % every ? '' : shortName(b))))),
@@ -111,7 +118,7 @@ function servers(buckets) {
   const most = list.length ? Math.max(...list.map((s) => s.up + s.down)) : 0;
   return h('section', { class: 'card card-pad us-servers' },
     h('div', { class: 'us-head' },
-      h('b', { 'aria-live': 'polite' }, t('us_servers', { d: picked ? longName(picked) : t(view.by === 'day' ? 'us_30' : 'us_12m') })),
+      h('b', { 'aria-live': 'polite' }, t('us_servers', { d: picked ? longName(picked) : t(CHARTS[view.by].range) })),
       picked ? button(t('us_all'), { variant: 'ghost', size: 'sm', onClick: () => { view.pick = ''; render(); } }) : null),
     list.length ? list.map((s) => h('div', { class: 'us-server', title: t('us_both', both(s)) },
       h('span', { class: 'us-name', dir: 'auto' }, serverLabel(s.id)),
@@ -137,7 +144,7 @@ export function renderUsage(head) {
   if (!first) return page(off, h('section', { class: 'card card-pad' }, h('div', { class: 'note' }, icon('info', 16), h('span', null, t('us_empty')))));
   const now = new Date();
   const days = lastDays(log.days, now);
-  const buckets = view.by === 'day' ? days : lastMonths(log.days, now, S.settings.language);
+  const buckets = CHARTS[view.by].read(now);
   if (!buckets.some((b) => b.key === view.pick)) view.pick = '';
   return page(off,
     h('div', { class: 'us-totals' }, card(t('us_today'), days.at(-1)), card(t('us_7'), sum(days.slice(-7))), card(t('us_30'), sum(days))),

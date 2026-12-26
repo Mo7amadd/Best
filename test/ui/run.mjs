@@ -1315,6 +1315,9 @@ try {
       const today = await read();
       await ev(`(() => { const b = document.querySelectorAll('.us-bar')[29]; b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft', bubbles: true })); })()`);
       assert((await read()) !== today && await ev(`document.activeElement === document.querySelectorAll('.us-bar')[28]`), 'the arrow key does not go to the day before');
+      await ev(`document.querySelector('.us-head .seg-btn').click()`); await wait(200);
+      assert(await ev(`document.querySelectorAll('.us-bar').length`) >= 23 && (await names()) === listed, 'the last 24 hours show other servers');
+      await ev(`document.querySelectorAll('.us-head .seg-btn')[1].click()`);
     } finally {
       await ev(`document.querySelectorAll('.page-title .seg-btn')[0]?.click()`);
       await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`);

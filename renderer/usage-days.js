@@ -1,6 +1,7 @@
 // The numbers behind the Usage view: the stored days (electron/usage.js) put together into the
-// last days or months, and into a list of servers. No page parts here, so tests can load it.
+// last hours, days or months, and into a list of servers. No page parts here, so tests can load it.
 
+export const HOURS = 24;
 export const DAYS = 30;
 export const MONTHS = 12;
 
@@ -17,6 +18,20 @@ function add(to, servers) {
     s.up += up;
     s.down += down;
   }
+}
+
+/** The last hours, the oldest first. (An hour the clocks repeat in autumn is one hour here.) */
+export function lastHours(hours, now, count = HOURS) {
+  const out = [];
+  for (let n = count - 1; n >= 0; n--) {
+    const date = new Date(now - n * 3600e3);
+    date.setMinutes(0, 0, 0);
+    const b = bucket(`${dayKey(date)}T${pad(date.getHours())}`, date);
+    if (out.length && out.at(-1).key === b.key) continue;
+    add(b, hours[b.key]);
+    out.push(b);
+  }
+  return out;
 }
 
 /** The last days, the oldest first, those without traffic too. */
@@ -79,7 +94,7 @@ export function smoothPath(points) {
   }).join('');
 }
 
-/** The average of one direction, from the first day (or month) with traffic on; 0 = too early to say. */
+/** The average of one direction, from the first hour, day or month with traffic on; 0 = too early to say. */
 export function average(buckets, way) {
   const since = buckets.slice(Math.max(0, buckets.findIndex((b) => b.up + b.down > 0)));
   return since.length > 1 ? since.reduce((n, b) => n + b[way], 0) / since.length : 0;

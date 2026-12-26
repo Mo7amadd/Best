@@ -861,7 +861,7 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .sub-card.drop-after:not(.drop-x)::after { inset-inline: 10px; bottom: -9px; height: 3px; }
 .sub-card.drop-before.drop-x::after { inset-block: 10px; inset-inline-start: -9px; width: 3px; }
 .sub-card.drop-after.drop-x::after { inset-block: 10px; inset-inline-end: -9px; width: 3px; }
-/* Usage (Connections page): totals, a chart by day or month, servers */
+/* Usage (Connections page): totals, a chart by hour, day or month, servers */
 .page-title { display: flex; align-items: center; gap: 14px; }
 .us-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .us-total { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; font-size: 12.5px; }
@@ -882,7 +882,7 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .us-waves path.fill { fill: url(#us-fade); stroke: none; }
 .us-waves stop { stop-color: var(--accent); stop-opacity: .34; }
 .us-waves stop + stop { stop-opacity: .02; }
-/* One button per day or month over the lines; its middle is the point of that day. */
+/* One button per hour, day or month over the lines; its middle is the point of that time. */
 .us-bar { position: relative; flex: 1 1 0; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 4px; background: transparent; }
 .us-bar::before, .us-bar i { position: absolute; left: 50%; visibility: hidden; }
 .us-bar::before { content: ''; inset-block: 0; width: 1px; background: var(--text-4); }
