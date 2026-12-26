@@ -3,6 +3,7 @@
 import { h, icon, button, toggle, select, field, segmented, confirmDialog, passwordDialog, modal, toast, ltr } from '../dom.js';
 import { t, locale, IS_MAC } from '../i18n.js';
 import { S, ui, api, run, render } from '../app.js';
+import { openLeakTest } from '../leak-dialog.js';
 
 const set = (patch) => run(() => api.setSettings(patch));
 
@@ -515,6 +516,9 @@ function buildPages() {
             numField('pacPort', t('pacPort'), ...portRange)),
           textField('proxyBypass', t('proxyBypass'))),
         card(t('grp_dead'), switchRow('autoSwitch', t('autoSwitch'), t('autoSwitch_d'))),
+        card(t('lt_title'),
+          h('div', { class: 'note' }, icon('shield', 16), h('span', null, t('lt_help'))),
+          h('div', { class: 'row' }, button(t('lt_run'), { icon: 'play', onClick: () => (S.core.running ? openLeakTest() : toast(t('lt_connect'), 'warning')) }))),
         // Microsoft Store apps exist on Windows only.
         IS_MAC ? null : card(t('sec_uwp'),
           h('div', { class: 'note' }, icon('info', 16), h('span', null, t('uwp_help'))),

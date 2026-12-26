@@ -290,6 +290,9 @@ function buildSingBoxConfig(server, settings, routing, { clashApi = null } = {})
   return clashApi ? withClashApi(config, clashApi) : config;
 }
 
+// A name only Best's TUN can answer, with an address nobody has (RFC 5737): the leak test asks for it.
+const LEAK_NAME = 'leak-test.best.internal';
+const LEAK_ANSWER = '198.51.100.77';
 const FAKE_RANGES = ['198.18.0.0/15', 'fc00::/18'];
 
 /**
@@ -301,13 +304,13 @@ const FAKE_RANGES = ['198.18.0.0/15', 'fc00::/18'];
 function buildTunConfig(settings) {
   const config = buildTunBase(settings);
   const programs = programRoutes(settings.tunApps || [], FAKE_RANGES); // programs with rules of their own
-  const hasHosts = addHosts(config, settings);
+  addHosts(config, { hostsMap: { ...settings.hostsMap, [LEAK_NAME]: [LEAK_ANSWER] } });
   // Server names are answered by the normal DNS (after the user's own hosts entries): the cores
   // look them up through Windows, and sending that question into the tunnel would deadlock.
   const names = (settings.tunServerDomains || []).filter((d) => typeof d === 'string' && /^[a-z0-9.-]{1,253}$/.test(d));
   if (names.length) {
     const rules = config.dns.rules || [];
-    rules.splice(hasHosts ? 1 : 0, 0, { domain: names, server: 'local' });
+    rules.splice(1, 0, { domain: names, server: 'local' });
     config.dns.rules = rules;
   }
   if (settings.tunFakeIp) {
@@ -458,4 +461,4 @@ function buildSingBoxTestConfig(servers, basePort, { socks = false } = {}) {
   return cfg;
 }
 
-module.exports = { buildSingBoxConfig, buildTunConfig, buildSingBoxTestConfig, singBoxOutbound, singBoxEndpoint, wireguardEndpoint, dohServer, withClashApi, serverNames, useServerIps };
+module.exports = { LEAK_NAME, LEAK_ANSWER, buildSingBoxConfig, buildTunConfig, buildSingBoxTestConfig, singBoxOutbound, singBoxEndpoint, wireguardEndpoint, dohServer, withClashApi, serverNames, useServerIps };

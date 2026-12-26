@@ -9,7 +9,6 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
-const net = require('net');
 const { execFile, spawn } = require('child_process');
 const SYS32 = require('path').join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 const SYS_PS = require('path').join(SYS32, 'WindowsPowerShell', 'v1.0', 'powershell.exe'); // full path: never a powershell.exe from the current folder
@@ -42,6 +41,7 @@ const { looksLikeOvpn, parseOvpn, missingLogin, serverAddresses } = require('../
 const { besideFile, withLogin } = require('./ovpn');
 const { parseLinkUrl, linkFromArgs } = require('./deeplink');
 const { serverHasIpv6 } = require('./ipv6probe');
+const { leakTest, readAddress } = require('./leaktest');
 const { listPrograms, programAt } = require('./programs');
 const { sanitizeSettings, sanitizeRouting, DEFAULT_ROUTING, DEFAULT_SETTINGS } = require('../src/core/settings');
 const { effectiveRouting, importRules, exportRules, profileFromPanelRouting } = require('../src/core/routing');
@@ -488,19 +488,7 @@ async function checkExitIp() {
     await ses.setProxy(ownProxy());
     const res = await ses.fetch(settings.ipCheckUrl, { headers: { 'User-Agent': 'Mozilla/5.0' }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const text = (await res.text()).slice(0, 20000);
-    let ip = ''; let cc = '';
-    if (/^\s*\{/.test(text)) {
-      const j = JSON.parse(text);
-      ip = j.ip || j.query || j.ip_addr || '';
-      cc = j.country_code || j.countryCode || (typeof j.country === 'string' && j.country.length === 2 ? j.country : '') || '';
-    } else {
-      ip = (/^ip=(.+)$/m.exec(text) || [])[1] || '';
-      cc = (/^loc=([A-Za-z]{2})$/m.exec(text) || [])[1] || '';
-    }
-    ip = String(ip).trim();
-    if (!net.isIP(ip)) throw new Error('no address in the answer');
-    info = { ip, cc: /^[A-Za-z]{2}$/.test(cc) ? cc.toLowerCase() : '', serverId, at: Date.now() };
+    info = { ...readAddress((await res.text()).slice(0, 20000)), serverId, at: Date.now() };
   } catch (e) {
     info = { error: cleanText(e.message, 120), serverId };
   }
@@ -508,6 +496,36 @@ async function checkExitIp() {
   exitInfo = cores.state.running && cores.state.serverId === serverId ? info : null;
   broadcast();
   return exitInfo;
+}
+
+/** The leak test (leaktest.js) for the connection in use; null when that one changed meanwhile. */
+let leakRun = null;
+function checkLeaks() {
+  leakRun ||= (async () => {
+    const { serverId, tun, running } = cores.state;
+    if (!running) throw new Error('NOT_CONNECTED');
+    const outside = tun ? await cores.startOutside(settings).catch(() => null) : null;
+    const ways = {
+      server: ownProxy(), plain: { mode: 'direct' }, system: { mode: 'system' },
+      own: outside && { proxyRules: `http=127.0.0.1:${outside.port};https=127.0.0.1:${outside.port}` },
+    };
+    const ask = async (way, url) => {
+      if (!ways[way]) return null;
+      try {
+        const ses = session.fromPartition(`best-leak-${way}`);
+        await ses.setProxy(ways[way]);
+        await ses.closeAllConnections(); // none left from before TUN or the proxy was switched
+        const res = await ses.fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(9000) });
+        return res.ok ? readAddress((await res.text()).slice(0, 20000)) : null;
+      } catch { return null; }
+    };
+    try {
+      const r = await leakTest({ tun, url: settings.ipCheckUrl, ask });
+      const now = cores.state;
+      return now.running && now.serverId === serverId && now.tun === tun ? { ...r, tun } : null;
+    } finally { if (outside) outside.stop(); }
+  })().finally(() => { leakRun = null; });
+  return leakRun;
 }
 
 /**
@@ -2083,6 +2101,7 @@ function registerIpc() {
   });
   handle('upd:reset', async (id) => { if (!Object.keys(updater.state.items).includes(id)) return false; return updater.reset(id); });
   handle('net:exitIp', () => checkExitIp());
+  handle('net:leakTest', () => checkLeaks());
   handle('conn:watch', (on) => { watchingConnections = Boolean(on); if (!on) send('connections', [], false); return true; });
   handle('usage:get', () => usage.toJSON());
   handle('usage:clear', () => { usage.clear(); saveUsage(); return true; });

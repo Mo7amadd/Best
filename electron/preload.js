@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld('best', {
   makeQr: invoke('qr:make'),
   readConfigFile: invoke('sys:readConfigFile'),
   checkExitIp: invoke('net:exitIp'),
+  leakTest: invoke('net:leakTest'),
   watchConnections: invoke('conn:watch'),
   closeConnection: invoke('conn:close'),
   getUsage: invoke('usage:get'),

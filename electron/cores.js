@@ -422,6 +422,13 @@ class CoreManager extends EventEmitter {
     return { port, stop: () => proc.stop() };
   }
 
+  /** A local HTTP port whose connections leave outside the tunnel, also with TUN on (the leak test). */
+  async startOutside(settings) {
+    const port = await freePort();
+    const config = applyBinding({ log: { loglevel: 'none' }, inbounds: [{ listen: '127.0.0.1', port, protocol: 'http' }], outbounds: [{ tag: 'direct', protocol: 'freedom' }] }, 'xray', settings);
+    return this.startRawTest(config, 'xray', port);
+  }
+
   async startTestCore(servers, settings, kind, basePort, opts = {}) {
     const config = kind === 'xray' ? buildXrayTestConfig(servers, settings, basePort, opts) : kind === 'mihomo' ? buildMihomoTestConfig(servers, basePort, opts) : buildSingBoxTestConfig(servers, basePort, opts);
     if (kind === 'sing-box') useServerIps(config, await lookupServerIps(serverNames(config), Boolean(this.tun)));
