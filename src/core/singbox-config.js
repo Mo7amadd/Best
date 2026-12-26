@@ -9,6 +9,7 @@ const { checkSs2022Key } = require('./util');
 const RULESET_BASE = 'https://raw.githubusercontent.com/SagerNet';
 const { singBoxCountryRuleSets } = require('./country');
 const { openvpnEndpoint } = require('./ovpn');
+const { programRoutes } = require('./app-rules');
 
 function tlsBlock(s) {
   if (!s.tls) return undefined;
@@ -289,6 +290,8 @@ function buildSingBoxConfig(server, settings, routing, { clashApi = null } = {})
   return clashApi ? withClashApi(config, clashApi) : config;
 }
 
+const FAKE_RANGES = ['198.18.0.0/15', 'fc00::/18'];
+
 /**
  * TUN front-end. Everything is captured by the TUN device; the core processes themselves are
  * sent direct (otherwise they would loop), private ranges stay local, the rest goes to the local
@@ -297,6 +300,7 @@ function buildSingBoxConfig(server, settings, routing, { clashApi = null } = {})
  */
 function buildTunConfig(settings) {
   const config = buildTunBase(settings);
+  const programs = programRoutes(settings.tunApps || [], FAKE_RANGES); // programs with rules of their own
   const hasHosts = addHosts(config, settings);
   // Server names are answered by the normal DNS (after the user's own hosts entries): the cores
   // look them up through Windows, and sending that question into the tunnel would deadlock.
@@ -312,8 +316,10 @@ function buildTunConfig(settings) {
     config.dns.servers.push({ type: 'fakeip', tag: 'fakeip', inet4_range: '198.18.0.0/15', inet6_range: 'fc00::/18' });
     config.dns.rules = [...(config.dns.rules || []), { query_type: ['A', 'AAAA'], server: 'fakeip' }];
     const i = config.route.rules.findIndex((r) => r.ip_is_private);
-    config.route.rules.splice(i < 0 ? config.route.rules.length : i, 0, { ip_cidr: ['198.18.0.0/15', 'fc00::/18'], outbound: 'proxy' });
+    config.route.rules.splice(i < 0 ? config.route.rules.length : i, 0, ...programs.fakeIpRules, { ip_cidr: FAKE_RANGES, outbound: 'proxy' });
   }
+  config.outbounds.push(...programs.outbounds);
+  config.route.rules.push(...programs.rules);
   return config;
 }
 

@@ -1,7 +1,7 @@
 // Routing page: profiles (named rule sets), compound rules, import/export, global options.
 
 import { h, icon, button, toggle, select, drawer, field, input, segmented, confirmDialog, modal, toast, showMenu } from '../dom.js';
-import { t, num } from '../i18n.js';
+import { t, num, IS_MAC } from '../i18n.js';
 import { S, ui, api, run, render, flagOf, countryList } from '../app.js';
 import { sortable, moved } from '../drag.js';
 
@@ -55,6 +55,52 @@ function ruleSummary(r) {
   return parts.join('  ·  ');
 }
 
+/** Tick the programs of a rule. `names`: the rule's file names; done(names, titles of the ticked ones). */
+async function programsDialog(names, done) {
+  const found = await run(() => api.listPrograms());
+  if (!found) return;
+  const has = (list, f) => list.some((x) => x.toLowerCase() === f.toLowerCase());
+  const row = (p) => ({ ...p, on: p.files.some((f) => has(names, f)) });
+  const list = found.map(row);
+  // File names in the rule that belong to no open program stay, on top.
+  list.unshift(...names.filter((n) => !found.some((p) => has(p.files, n))).map((n) => ({ name: n, files: [n], icon: '', closed: true, on: true })));
+  const box = h('div', { class: 'grp-list', style: { height: '340px', maxHeight: '340px' } });
+  let q = '';
+  const paint = () => {
+    const shown = list.filter((p) => !q || `${p.name} ${p.files.join(' ')}`.toLowerCase().includes(q));
+    box.replaceChildren(...(shown.length ? shown.map((p) => h('label', { class: 'grp-row' },
+      h('input', { type: 'checkbox', checked: p.on, onChange: (e) => { p.on = e.target.checked; } }),
+      p.icon ? h('img', { class: 'prog-icon', src: p.icon, alt: '' }) : h('span', { class: 'prog-icon' }, icon('file', 18)),
+      h('span', { class: 'prog-name' }, h('bdi', null, p.name)),
+      h('span', { class: 'prog-files dim', title: p.files.join(', ') }, p.closed ? t('rt_apps_closed') : h('bdi', { dir: 'ltr', class: 'mono' }, p.files.join(', '))))) : [h('div', { class: 'dim', style: { padding: '12px' } }, t('rt_apps_none'))]));
+  };
+  paint();
+  modal({
+    title: t('rt_apps_title'), wide: true,
+    body: h('div', { class: 'stack' },
+      h('p', { class: 'muted' }, t('rt_apps_help')),
+      h('div', { class: 'row', style: { flexWrap: 'nowrap' } },
+        h('input', { class: 'input grow', type: 'search', placeholder: t('searchList'), 'aria-label': t('searchList'), onInput: (e) => { q = e.target.value.trim().toLowerCase(); paint(); } }),
+        button(t('rt_apps_file'), { size: 'sm', icon: 'plus', onClick: async () => {
+          const p = await run(() => api.pickProgram());
+          if (!p) return;
+          const old = list.find((x) => has(x.files, p.files[0]));
+          if (old) old.on = true; else list.unshift({ ...p, on: true });
+          paint();
+          box.scrollTop = 0;
+        } })),
+      box),
+    actions: [
+      { label: t('cancel'), onClick: (close) => close() },
+      { label: t('confirm'), variant: 'primary', onClick: (close) => {
+        const on = list.filter((p) => p.on);
+        close();
+        done([...new Set(on.flatMap((p) => p.files))], on.map((p) => p.name));
+      } },
+    ],
+  });
+}
+
 function openRuleEditor(profile, rule) {
   const d0 = rule || { outbound: 'proxy', remark: '', enabled: true, domain: [], ip: [], port: [], process: [], network: '', protocol: [] };
   const draft = { ...d0, protocol: [...d0.protocol] };
@@ -78,7 +124,13 @@ function openRuleEditor(profile, rule) {
         field(t('rt_ip'), area('ip', 3, '10.0.0.0/8\n1.2.3.4\ngeoip:private'), { help: t('rule_values_help_ip') }),
         h('div', { class: 'grid2' },
           field(t('rt_port'), input((draft.port || []).join(','), (v) => { draft.port = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'input mono', dir: 'ltr', placeholder: '443,1000-2000' })),
-          field(t('rt_process'), input((draft.process || []).join(','), (v) => { draft.process = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'input mono', dir: 'ltr', placeholder: 'telegram.exe' }))),
+          field(t('rt_process'), input((draft.process || []).join(','), (v) => { draft.process = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'input mono', dir: 'ltr', placeholder: IS_MAC ? 'Telegram' : 'Telegram.exe' }), {
+            help: h('button', { type: 'button', class: 'link-btn', onClick: () => programsDialog(draft.process || [], (names, titles) => {
+              draft.process = names;
+              if (!draft.remark && titles.length) draft.remark = titles.length > 2 ? t('rt_apps_more', { name: titles[0], n: num(titles.length - 1) }) : titles.join(' + ');
+              paint();
+            }) }, t('rt_apps_choose')),
+          })),
         h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('rt_network')),
           segmented([{ value: '', label: t('rt_any') }, { value: 'tcp', label: 'TCP' }, { value: 'udp', label: 'UDP' }], draft.network, (v) => { draft.network = v; paint(); }, { small: true })),
         h('div', { class: 'field' }, h('span', { class: 'field-label' }, t('rt_protocol')),

@@ -1041,6 +1041,20 @@ try {
     assert(!(await ev(`Boolean(document.querySelector('.overlay, .drawer'))`)), 'editor did not close');
   });
 
+  await check('routing rule: open programs are ticked in a list, their names and the rule name are filled in', async () => {
+    const appears = async (q) => { for (let i = 0; i < 100 && !(await ev(`Boolean(document.querySelector('${q}'))`)); i++) await wait(100); assert(await ev(`Boolean(document.querySelector('${q}'))`), `${q} is missing`); };
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][2].click()`); await wait(400);
+    await ev(`(() => { const b = [...document.querySelectorAll('.page .btn.sm.primary')]; b.at(-1).click(); })()`);
+    await appears('.drawer .link-btn');
+    await ev(`document.querySelector('.drawer .link-btn').click()`);
+    await appears('.modal .grp-row input');
+    const names = await ev(`(() => { const r = document.querySelector('.modal .grp-row'); r.click(); return [r.querySelector('.prog-name').textContent, r.querySelector('.prog-files').textContent]; })()`);
+    await ev(`document.querySelector('.modal-actions .btn.primary').click()`); await wait(200);
+    await ev(`document.querySelector('.drawer .btn.primary').click()`); await wait(600);
+    const saved = await ev(`best.getState().then((s) => s.routing.profiles.flatMap((p) => p.rules).at(-1))`);
+    assert(saved && saved.remark === names[0] && saved.process.join(', ') === names[1], `${JSON.stringify(names)} → ${JSON.stringify(saved)}`);
+    await ev(`best.getState().then((s) => best.setRouting({ profiles: s.routing.profiles.map((p) => ({ ...p, rules: [] })) }))`);
+  });
   await check('server editor: saving an empty form marks the first empty box, in view', async () => {
     await ev(`import(new URL('pages/editor.js', document.baseURI).href).then((m) => { m.openEditor(); })`); await wait(500);
     await ev(`document.querySelector('.drawer .btn.primary').click()`); await wait(400);

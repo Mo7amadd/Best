@@ -279,6 +279,14 @@ const fa = {
   us_avg: 'میانگین دانلود: ⁧{n}⁩',
   us_24: '۲۴ ساعت گذشته',
   us_byHour: 'ساعتی',
+  // Choosing programs for a rule
+  rt_apps_choose: 'انتخاب برنامه‌ها…',
+  rt_apps_title: 'برنامه‌های این قانون',
+  rt_apps_help: 'برنامه‌های باز را تیک بزنید. با TUN این قانون روی همه‌ی برنامه‌ها اثر دارد؛ بدون TUN فقط روی برنامه‌هایی که از پروکسی سیستم استفاده می‌کنند.',
+  rt_apps_file: 'برنامه‌ی دیگر…',
+  rt_apps_closed: 'الان باز نیست',
+  rt_apps_none: 'چیزی پیدا نشد',
+  rt_apps_more: '{name} و {n} برنامه‌ی دیگر',
 };
 
 const en = {
@@ -548,6 +556,14 @@ const en = {
   us_avg: 'Average download: {n}',
   us_24: 'Last 24 hours',
   us_byHour: 'Hourly',
+  // Choosing programs for a rule
+  rt_apps_choose: 'Choose apps…',
+  rt_apps_title: 'Apps for this rule',
+  rt_apps_help: 'Tick the apps you want. With TUN on, the rule works for every app; without TUN, only for apps that use the system proxy.',
+  rt_apps_file: 'Another app…',
+  rt_apps_closed: 'Not open now',
+  rt_apps_none: 'Nothing found',
+  rt_apps_more: '{name} and {n} more',
 };
 
 const ru = {
@@ -817,6 +833,14 @@ const ru = {
   us_avg: 'Средняя загрузка: {n}',
   us_24: 'Последние 24 часа',
   us_byHour: 'По часам',
+  // Choosing programs for a rule
+  rt_apps_choose: 'Выбрать приложения…',
+  rt_apps_title: 'Приложения для правила',
+  rt_apps_help: 'Отметьте нужные приложения. С TUN правило действует для любых приложений, без TUN — только для тех, что используют системный прокси.',
+  rt_apps_file: 'Другое приложение…',
+  rt_apps_closed: 'Сейчас не запущено',
+  rt_apps_none: 'Ничего не найдено',
+  rt_apps_more: '{name} и ещё {n}',
 };
 
 const zh = {
@@ -1618,6 +1642,14 @@ const zh = {
   us_avg: '平均下载：{n}',
   us_24: '最近 24 小时',
   us_byHour: '按小时',
+  // Choosing programs for a rule
+  rt_apps_choose: '选择应用…',
+  rt_apps_title: '此规则的应用',
+  rt_apps_help: '勾选需要的应用。开启 TUN 时规则对所有应用生效；未开启时仅对使用系统代理的应用生效。',
+  rt_apps_file: '其他应用…',
+  rt_apps_closed: '当前未运行',
+  rt_apps_none: '未找到',
+  rt_apps_more: '{name} 等另外 {n} 个',
 };
 
 const DICTS = { fa, en, ru, zh };

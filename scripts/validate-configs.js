@@ -117,6 +117,7 @@ check('xray test config', buildXrayTestConfig(xs, DEFAULT_SETTINGS, 30000), 'xra
 check('sing-box test config', buildSingBoxTestConfig(ss, 31000), 'sing-box');
 check('tun config', buildTunConfig(DEFAULT_SETTINGS), 'sing-box');
 check('tun config v4 only', buildTunConfig({ ...DEFAULT_SETTINGS, tunIpv6: false, remoteDns: 'tls://8.8.8.8' }), 'sing-box');
+check('tun config with programs', buildTunConfig({ ...DEFAULT_SETTINGS, tunFakeIp: true, tunApps: [{ process: ['steam.exe', 'EA Desktop.exe'], port: 4001 }] }), 'sing-box');
 
 // Clash YAML → servers → configs, and a JSON-subscription config on Best's own ports.
 {

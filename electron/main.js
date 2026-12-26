@@ -42,6 +42,7 @@ const { looksLikeOvpn, parseOvpn, missingLogin, serverAddresses } = require('../
 const { besideFile, withLogin } = require('./ovpn');
 const { parseLinkUrl, linkFromArgs } = require('./deeplink');
 const { serverHasIpv6 } = require('./ipv6probe');
+const { listPrograms, programAt } = require('./programs');
 const { sanitizeSettings, sanitizeRouting, DEFAULT_ROUTING, DEFAULT_SETTINGS } = require('../src/core/settings');
 const { effectiveRouting, importRules, exportRules, profileFromPanelRouting } = require('../src/core/routing');
 const { needsSingBox, isUnencrypted, isInsecure, hysteriaNeedsXray } = require('../src/core/xray-config');
@@ -1818,6 +1819,16 @@ function registerIpc() {
   handle('core:versions', () => cores.versions());
 
   handle('proxy:set', (mode) => ipcActions.setProxyMode(mode));
+  // The programs open now, to tick for a rule: read only when asked.
+  const forPage = async ({ name, files, path: file, window }) => {
+    const image = file ? await app.getFileIcon(file, { size: 'normal' }).catch(() => null) : null;
+    return { name: cleanText(name, 120), files: files.map((f) => cleanText(f, 128)), window, icon: image && !image.isEmpty() ? image.toDataURL() : '' };
+  };
+  handle('routing:programs', async () => Promise.all((await listPrograms([process.execPath, ...allCoreExes()])).slice(0, 200).map(forPage)));
+  handle('routing:pickProgram', async () => {
+    const r = await dialog.showOpenDialog(mainWin, IS_MAC ? { defaultPath: '/Applications', properties: ['openFile'], filters: [{ name: 'App', extensions: ['app'] }] } : { properties: ['openFile'], filters: [{ name: 'App', extensions: ['exe'] }] });
+    return r.canceled || !r.filePaths[0] ? null : forPage(programAt(r.filePaths[0]));
+  });
   handle('routing:set', (patch) => ipcActions.setRouting(patch && typeof patch === 'object' ? patch : {}));
   handle('settings:set', (patch) => ipcActions.setSettings(patch && typeof patch === 'object' ? patch : {}));
 

@@ -73,6 +73,8 @@ contextBridge.exposeInMainWorld('best', {
   hideTray: invoke('sys:hideTray'),
   exportBackup: invoke('sys:exportBackup'),
   importBackup: invoke('sys:importBackup'),
+  listPrograms: invoke('routing:programs'),
+  pickProgram: invoke('routing:pickProgram'),
   importRules: invoke('routing:import'),
   exportRules: invoke('routing:export'),
   checkUpdates: invoke('upd:check'),

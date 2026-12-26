@@ -736,7 +736,11 @@ html[dir="rtl"] .upd-banner { padding: 10px 16px 10px 10px; }
 .grp-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
 .grp-row:hover { background: var(--surface-2); }
 input[type="checkbox"] { accent-color: var(--accent); }
-.grp-row input { width: 16px; height: 16px; }
+.grp-row input { flex: 0 0 auto; width: 16px; height: 16px; }
+.prog-icon { flex: 0 0 24px; width: 24px; height: 24px; display: grid; place-items: center; color: var(--text-3); }
+.prog-name, .prog-files { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prog-name { flex: 0 1 auto; max-width: 60%; }
+.prog-files { flex: 1 1 0; min-width: 0; font-size: 11.5px; text-align: end; }
 
 /* Connections page */
 .conn-table .crow { grid-template-columns: minmax(220px, 3fr) 56px minmax(90px, 1fr) minmax(90px, 1fr) minmax(80px, .9fr) minmax(70px, .8fr) 32px; }

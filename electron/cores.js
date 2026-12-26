@@ -24,6 +24,7 @@ const { applyBinding } = require('../src/core/bind');
 const { buildMihomoConfig, buildMihomoTestConfig } = require('../src/core/mihomo-config');
 const { GEOSITE } = require('../src/core/country');
 const { coreExe, geoDir, allCoreExes, runRoot } = require('./updater');
+const { splitPrograms, addProgramPorts } = require('../src/core/app-rules');
 const { exeName, parsePs, devCoresFolder, macTunConfig } = require('./platform');
 const { buildSingBoxConfig, buildTunConfig, buildSingBoxTestConfig, serverNames, useServerIps } = require('../src/core/singbox-config');
 
@@ -184,6 +185,7 @@ class CoreManager extends EventEmitter {
     super();
     this.main = null;
     this.tun = null;
+    this.apps = []; // programs named in rules and their local ports (src/core/app-rules.js)
     this.logs = [];
     // switching: the core is off only for the moment between one server and the next (or a restart
     // for a changed setting); the windows keep their layout meanwhile.
@@ -256,6 +258,10 @@ class CoreManager extends EventEmitter {
     else config = buildSingBoxConfig(server, settings, routing, { clashApi: stats });
     if (!custom) applyBinding(config, core, settings);
     if (!custom && core === 'xray') checkXhttpSooner(config);
+    const apps = custom && !managed ? [] : await this.programPorts(splitPrograms(config, core));
+    if (seq !== this.runSeq) throw new Error('CANCELLED');
+    if (JSON.stringify(apps) !== JSON.stringify(this.apps)) { this.apps = apps; await this.stopTun(); } // TUN sends them there
+    addProgramPorts(config, core, apps);
     // Server names looked up by Windows for sing-box (and for the TUN front-end started next).
     // Only when sing-box or a new TUN needs them: an Xray-only connection does not wait for it.
     const needIps = !custom && (core === 'sing-box' || (tun && !this.tun));
@@ -320,10 +326,20 @@ class CoreManager extends EventEmitter {
     return this.state;
   }
 
+  /** A free local port for each list of programs; the ones in use are kept, so TUN can stay up. */
+  async programPorts(lists) {
+    const apps = [];
+    for (const process of lists) {
+      const old = this.apps.find((a) => a.process.join('\n') === process.join('\n'));
+      apps.push({ process, port: old && await portFree(old.port) ? old.port : await freePort() });
+    }
+    return apps;
+  }
+
   async startTun(settings) {
     await this.stopTun();
     this.log('app', 'starting TUN (sing-box)');
-    const config = useServerIps(buildTunConfig(settings), this.serverIps);
+    const config = useServerIps(buildTunConfig({ ...settings, tunApps: this.apps }), this.serverIps);
     // macOS: Best's helper service runs TUN as root (mac/tun.js); Windows: sing-box as a child of Best,
     // which runs as administrator.
     const proc = process.platform === 'darwin'
