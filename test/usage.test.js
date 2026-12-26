@@ -56,6 +56,26 @@ test('the last 30 days and 12 months, in the calendar of the language', async ()
   assert.deepStrictEqual([fa[11].down, fa[10].down], [10, 151], 'Dey began on 22 December; Azar has the rest');
 });
 
+test('the line is smooth, passes through every day and never above or below its two neighbours', async () => {
+  const { smoothPath, average } = await load();
+  const ys = [0, 0, 50, 48, 0, 0, 100, 100, 3, 40, 39, 41];
+  const d = smoothPath(ys.map((y, i) => ({ x: i + 0.5, y })));
+  const curves = d.split('C').slice(1).map((c) => c.split(' ').map(Number));
+  assert.strictEqual(curves.length, ys.length - 1);
+  curves.forEach(([, c1, , c2, x, y], i) => {
+    assert.deepStrictEqual([x, y], [i + 1.5, ys[i + 1]]);
+    const [lo, hi] = [Math.min(ys[i], ys[i + 1]), Math.max(ys[i], ys[i + 1])];
+    for (let t = 0; t <= 1; t += 0.05) {
+      const v = (1 - t) ** 3 * ys[i] + 3 * (1 - t) ** 2 * t * c1 + 3 * (1 - t) * t * t * c2 + t ** 3 * ys[i + 1];
+      assert.ok(v >= lo - 0.01 && v <= hi + 0.01, `between ${i} and ${i + 1}: ${v}`);
+    }
+  });
+  const b = (down) => ({ up: 0, down });
+  assert.strictEqual(average([b(0), b(0), b(4), b(0), b(8)], 'down'), 4, 'days before the first one do not count');
+  assert.strictEqual(average([b(0), b(5)], 'down'), 0, 'one day is no average');
+  assert.strictEqual(average([b(0), b(0)], 'down'), 0);
+});
+
 test('servers: the most used first, the rest in one line; a round top for the chart', async () => {
   const { topServers, scaleTop, sum } = await load();
   const servers = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`s${i}`, { up: 0, down: i }]));

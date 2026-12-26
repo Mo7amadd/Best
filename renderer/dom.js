@@ -174,6 +174,14 @@ const PATHS = {
   link: ['M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1', 'M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1'],
 };
 
+/** An SVG element with plain attributes (drawings other than icons). */
+export function svg(tag, attributes, ...children) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attributes)) el.setAttribute(k, v);
+  append(el, children);
+  return el;
+}
+
 export function icon(name, size = 18, stroke = 1.9) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('width', size);

@@ -2,13 +2,13 @@
 // and months, and through which. Read from the main process when it is opened and, while connected,
 // every few seconds; nothing runs when another page is open.
 
-import { h, icon, button, segmented, toast, confirmDialog } from '../dom.js';
+import { h, svg, icon, button, segmented, toast, confirmDialog } from '../dom.js';
 import { t, locale } from '../i18n.js';
 import { S, ui, api, run, render, formatBytes } from '../app.js';
-import { lastDays, lastMonths, sum, topServers, scaleTop } from '../usage-days.js';
+import { lastDays, lastMonths, sum, topServers, scaleTop, smoothPath, average } from '../usage-days.js';
 
 const REFRESH_MS = 10000;
-const view = { by: 'day', pick: '', point: '' }; // pick: the chosen column; point: the one under the mouse or focus
+const view = { by: 'day', pick: '', point: '' }; // pick: the chosen day or month; point: the one under the mouse or focus
 let log = null; // { days, names }
 let timer = 0;
 let counting = false; // connected at the last look: one more look after a disconnect
@@ -53,8 +53,25 @@ function serverLabel(id) {
 const card = (label, total) => h('section', { class: 'card us-total' },
   h('span', { class: 'dim' }, label), h('b', null, size(total)), h('span', { class: 'dim' }, t('us_both', both(total))));
 
+/** Download (filled) and upload as two smooth lines; stretched to the size of the chart by CSS. */
+function waves(buckets, top) {
+  const width = buckets.length;
+  const y = (bytes) => 100 - (bytes / top) * 100;
+  const rtl = document.documentElement.dir === 'rtl'; // time runs in the reading direction
+  const line = (way) => smoothPath(buckets.map((b, i) => ({ x: rtl ? width - i - 0.5 : i + 0.5, y: y(b[way]) })));
+  const down = line('down');
+  const level = (at, cls) => svg('line', { class: cls, x1: 0, x2: width, y1: at, y2: at });
+  const avg = average(buckets, 'down');
+  return svg('svg', { class: 'us-waves', viewBox: `0 0 ${width} 100`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+    svg('linearGradient', { id: 'us-fade', x1: 0, x2: 0, y1: 0, y2: 1 }, svg('stop', { offset: 0 }), svg('stop', { offset: 1 })),
+    level(0, 'grid'), level(50, 'grid'),
+    svg('path', { class: 'fill', fill: 'url(#us-fade)', d: `${down}V100H${rtl ? width - 0.5 : 0.5}Z` }),
+    avg ? level(y(avg), 'avg') : null,
+    svg('path', { class: 'up', d: line('up') }), svg('path', { class: 'down', d: down }));
+}
+
 function chart(buckets) {
-  const top = scaleTop(Math.max(...buckets.map((b) => b.up + b.down)));
+  const top = scaleTop(Math.max(...buckets.map((b) => Math.max(b.up, b.down))));
   const line = () => { const b = buckets.find((x) => x.key === (view.point || view.pick)); return b ? t('us_read', { name: longName(b), n: size(b), ...both(b) }) : t('us_hint'); };
   const point = (e) => {
     const bar = e.type === 'mouseleave' || e.type === 'focusout' ? null : e.target.closest('.us-bar');
@@ -77,11 +94,15 @@ function chart(buckets) {
     h('div', { class: 'us-plot' },
       h('div', { class: 'us-axis dim', 'aria-hidden': 'true' }, [top, top / 2, 0].map((n) => h('span', null, formatBytes(n)))),
       h('div', { class: `us-bars ${view.pick ? 'picked' : ''}`, role: 'group', 'aria-label': t(view.by === 'day' ? 'us_30' : 'us_12m'), onMouseOver: point, onMouseLeave: point, onFocusIn: point, onFocusOut: point, onKeyDown: keys },
+        waves(buckets, top),
         buckets.map((b) => h('button', {
           type: 'button', class: 'us-bar', 'data-key': b.key, 'aria-pressed': String(b.key === view.pick), 'aria-label': `${longName(b)}: ${size(b)}`, tabindex: b.key === focusable ? '0' : '-1',
           onClick: () => { view.pick = view.pick === b.key ? '' : b.key; render(); },
-        }, b.up + b.down ? h('i', { style: { height: `${((b.up + b.down) / top) * 100}%` } }) : null))),
-      h('div', { class: 'us-days dim', 'aria-hidden': 'true' }, buckets.map((b, i) => h('span', null, (buckets.length - 1 - i) % every ? '' : shortName(b))))));
+        }, ['up', 'down'].map((way) => h('i', { class: way, style: { bottom: `${(b[way] / top) * 100}%` } }))))),
+      h('div', { class: 'us-days dim', 'aria-hidden': 'true' }, buckets.map((b, i) => h('span', null, (buckets.length - 1 - i) % every ? '' : shortName(b))))),
+    h('div', { class: 'us-legend dim' },
+      h('span', { class: 'down' }, t('download')), h('span', { class: 'up' }, t('upload')),
+      average(buckets, 'down') ? h('span', { class: 'avg' }, t('us_avg', { n: formatBytes(average(buckets, 'down')) })) : null));
 }
 
 function servers(buckets) {

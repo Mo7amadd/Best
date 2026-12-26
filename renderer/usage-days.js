@@ -60,6 +60,31 @@ export function topServers(total, limit = 12) {
   return [...list, rest];
 }
 
+/**
+ * An SVG path through the values (one step of x each), smooth but honest: between two values it
+ * never goes above the higher or below the lower one, so no peak appears that was not there.
+ */
+export function smoothPath(points) {
+  const slope = points.slice(1).map((p, i) => (p.y - points[i].y) / (p.x - points[i].x));
+  const at = points.map((_, i) => {
+    const [a, b] = [slope[i - 1] ?? slope[i], slope[i] ?? slope[i - 1]];
+    return a * b > 0 ? (2 * a * b) / (a + b) : 0;
+  });
+  const n = (v) => Math.round(v * 1000) / 1000;
+  return points.map((p, i) => {
+    if (!i) return `M${n(p.x)} ${n(p.y)}`;
+    const o = points[i - 1];
+    const third = (p.x - o.x) / 3;
+    return `C${n(o.x + third)} ${n(o.y + third * at[i - 1])} ${n(p.x - third)} ${n(p.y - third * at[i])} ${n(p.x)} ${n(p.y)}`;
+  }).join('');
+}
+
+/** The average of one direction, from the first day (or month) with traffic on; 0 = too early to say. */
+export function average(buckets, way) {
+  const since = buckets.slice(Math.max(0, buckets.findIndex((b) => b.up + b.down > 0)));
+  return since.length > 1 ? since.reduce((n, b) => n + b[way], 0) / since.length : 0;
+}
+
 /** A round top for the chart: 2, 3, 4, 5 … of the unit that fits (its half is short too). */
 export function scaleTop(max) {
   let unit = 1024 ** 2; // no smaller than 2 MB

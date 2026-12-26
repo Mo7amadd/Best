@@ -1306,8 +1306,15 @@ try {
       const listed = await settle(names, (v) => v.includes('ui-alive-a') && v.includes('ui-alive-b'), 15000);
       assert(/ui-alive-a.*ui-alive-b/.test(listed) && !/ui-alive-c/.test(listed), `servers in Usage: ${listed}`);
       assert(await tabAt() === place, `the switch moved from ${place} to ${await tabAt()}`);
-      await ev(`[...document.querySelectorAll('.us-bar')].at(-1).click()`); await wait(200);
-      assert((await names()) === listed, 'the column of today shows other servers');
+      // today, the last point of the chart: chosen with the mouse, then the day before with the arrow key
+      const [x, y] = await center('.us-bar', 29);
+      await click(x, y); await wait(200);
+      assert(await ev(`document.querySelectorAll('.us-bar')[29].getAttribute('aria-pressed') === 'true'`), 'a click on the chart does not choose the day');
+      assert((await names()) === listed, 'today shows other servers');
+      const read = () => ev(`document.getElementById('us-read').textContent`);
+      const today = await read();
+      await ev(`(() => { const b = document.querySelectorAll('.us-bar')[29]; b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft', bubbles: true })); })()`);
+      assert((await read()) !== today && await ev(`document.activeElement === document.querySelectorAll('.us-bar')[28]`), 'the arrow key does not go to the day before');
     } finally {
       await ev(`document.querySelectorAll('.page-title .seg-btn')[0]?.click()`);
       await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`);
