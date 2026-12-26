@@ -993,6 +993,45 @@ try {
     }
   });
 
+  await check('server list: dragging the edge between two column names resizes them (both directions of reading), double-click fits the text', async () => {
+    await ev(`best.importText('vless://b831381d-6324-4d53-ad4f-8cda48b30811@127.0.0.1:14?security=none&type=tcp#ui-col-a%20rather%20long%20name')`);
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(400);
+    const mouse = (type, x, y, clickCount = 1) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount });
+    const tracks = () => ev(`getComputedStyle(document.querySelector('.srow')).gridTemplateColumns.split(' ').map((x) => Math.round(parseFloat(x)))`);
+    const edge = () => ev(`(() => { const r = document.querySelector('.thead .col-edge').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`);
+    const lang = await ev(`best.getState().then((s) => s.settings.language)`);
+    for (const [language, sign] of [['en', 1], ['fa', -1]]) {
+      await setSettings({ language }); await wait(300);
+      const before = await tracks();
+      const sort = await ev(`document.querySelector('.thead .sort.active')?.textContent || ''`);
+      const [x, y] = await edge();
+      await move(x, y, 2);
+      await mouse('mousePressed', x, y);
+      for (const d of [20, 60, 90]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - sign * d, y, button: 'left', buttons: 1 });
+      await wait(100);
+      const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 2);
+      const want = before.slice(); want[1] -= 90; want[2] += 90; // [0] is the row number
+      const during = await tracks();
+      assert(near(during, want), `${language}: while dragging ${during} instead of ${want}`);
+      assert(Math.abs((await edge())[0] - (x - sign * 90)) <= 2, `${language}: the edge is not under the mouse`);
+      await mouse('mouseReleased', x - sign * 90, y); await wait(500);
+      assert(near(await tracks(), want), `${language}: after letting go ${await tracks()} instead of ${want}`);
+      assert(Object.keys(await ev(`best.getState().then((s) => s.settings.colWidths)`)).length > 0, 'not saved');
+      assert((await ev(`document.querySelector('.thead .sort.active')?.textContent || ''`)) === sort, 'dragging sorted the list');
+      // Double-click: as wide as the longest text of the column (or its name), no wider.
+      const [x2, y2] = await edge();
+      await move(x2, y2, 2);
+      for (const n of [1, 2]) { await mouse('mousePressed', x2, y2, n); await mouse('mouseReleased', x2, y2, n); }
+      await wait(500);
+      const room = await ev(`(() => { const free = (box, last) => { const a = box.getBoundingClientRect(); const b = last.getBoundingClientRect(); return document.documentElement.dir === 'rtl' ? b.left - a.left : a.right - b.right; }; const rows = [...document.querySelectorAll('.srow .cell-name')].map((c) => free(c, c.lastElementChild)); const th = document.querySelector('.thead [role=columnheader]:not(.th-num)'); return { free: Math.round(Math.min(...rows, free(th, th.querySelector('.sort')) - 16)), cut: [...document.querySelectorAll('.srow .n1')].some((n) => n.scrollWidth > n.clientWidth) }; })()`);
+      assert(!room.cut && room.free >= 0 && room.free <= 2, `${language}: double-click left ${JSON.stringify(room)}, columns ${await tracks()}`);
+      await setSettings({ colWidths: {} });
+      assert(near(await tracks(), before), `${language}: the usual widths did not come back`);
+    }
+    await ev(`best.getState().then((s) => best.removeServers(s.servers.filter((x) => /^ui-col-/.test(x.remark)).map((x) => x.id)))`);
+    await setSettings({ language: lang });
+  });
+
   await check('hidden addresses keep the size of the real ones (connection card): nothing moves', async () => {
     const measure = () => ev(`(() => { const c = document.querySelector('.card.conn'); const chip = [...c.querySelectorAll('.conn-tags .chip')].find((x) => x.querySelector('bdi')); const ip = c.querySelector('.exit-ip bdi'); return [Math.round(chip.getBoundingClientRect().width), Math.round(ip.getBoundingClientRect().width), Math.round(c.getBoundingClientRect().height), Math.round(ip.getBoundingClientRect().top)].join(','); })()`);
     const set = (hide) => ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); const s = await best.getState(); const a = s.servers.find((x) => x.remark === 'ui-num-a'); m.S.activeId = a.id; m.S.core = { ...m.S.core, running: true, serverId: a.id, core: 'xray' }; m.S.exitInfo = { ip: '206.189.15.19', cc: 'NL' }; m.ui.hideAddr = ${hide}; m.render(); })()`);

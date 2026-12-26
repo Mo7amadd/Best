@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   sidebarCollapsed: false, // side menu shows icons only
   uiZoom: 1, // whole-window size: 0.9 / 1 / 1.1 / 1.25
   hiddenCols: [], // server table columns the user hid
+  colWidths: {}, // shares of the server table columns the user resized (renderer/columns.js)
   socksPort: 10808,
   httpPort: 10809,
   pacPort: 10810,
@@ -187,6 +188,8 @@ function sanitizeSettings(input) {
   out.webdavDir = /^[\w .-]{1,64}$/.test(String(src.webdavDir || '')) ? String(src.webdavDir) : 'Best';
   out.uiZoom = [0.9, 1, 1.1, 1.25].includes(Number(src.uiZoom)) ? Number(src.uiZoom) : 1;
   out.hiddenCols = (Array.isArray(src.hiddenCols) ? src.hiddenCols : []).filter((c) => ['num', 'address', 'port', 'protocol', 'delay', 'speed'].includes(c));
+  const widths = src.colWidths && typeof src.colWidths === 'object' ? src.colWidths : {};
+  out.colWidths = Object.fromEntries(['name', 'address', 'port', 'protocol', 'delay', 'udp', 'speed'].filter((c) => Number(widths[c]) >= 0.01 && Number(widths[c]) <= 100).map((c) => [c, Number(widths[c])]));
   const coreFor = src.coreFor && typeof src.coreFor === 'object' ? src.coreFor : {};
   out.coreFor = Object.fromEntries(Object.entries(coreFor).filter(([k, v]) => /^[a-z0-9]{2,12}$/.test(k) && ['xray', 'sing-box', 'mihomo'].includes(v)));
   out.tunExclude = String(src.tunExclude || '').split(/[\s,]+/).filter((x) => /^[0-9a-fA-F:.]{2,45}(\/\d{1,3})?$/.test(x)).slice(0, 200).join('\n');

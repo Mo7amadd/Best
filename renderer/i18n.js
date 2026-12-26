@@ -62,7 +62,7 @@ const fa = {
   username: 'نام کاربری', webdavUrl: 'آدرس WebDAV', webdav_help: 'سرور شخصی شما (Nextcloud، NAS و…). فقط پشتیبانِ رمزنگاری‌شده فرستاده می‌شود؛ رمز آن از این کامپیوتر بیرون نمی‌رود. https لازم است (جز سرور داخل شبکه).', webdavDir: 'پوشه', webdavUpload: 'پشتیبان روی WebDAV', webdavRestore: 'بازگردانی از WebDAV', webdav_uploaded: 'فرستاده شد: {d}', webdav_empty: 'پشتیبانی در این پوشه نیست.', WEBDAV_URL: 'آدرس WebDAV نامعتبر است (https لازم است؛ نام کاربری و رمز را در کادرهای خودشان بنویسید).', WEBDAV_AUTH: 'WebDAV نام کاربری یا رمز را قبول نکرد.',
   nav_connections: 'اتصال‌ها', cn_help: 'مقصدهایی که برنامه‌ها بازشان می‌کنند: آدرس، مسیر (تونل، مستقیم یا مسدود)، حجم و زمان.', cn_count: '{n} اتصال', cn_closeAll: 'بستن همه', cn_closedAll: 'همه‌ی اتصال‌ها بسته شد.', cn_xray: 'هسته‌ی Xray حجم و مدت هر اتصال را نمی‌گوید؛ این‌ها مقصدهایی هستند که برنامه‌ها از آخرین اتصال خواسته‌اند. اگر حجم زنده و دکمه‌ی بستن می‌خواهید، در تنظیمات › هسته‌ی هر پروتکل، sing-box را برای این سرور انتخاب کنید.', cn_notRunning: 'اول به یک سرور وصل شوید.', cn_search: 'جستجوی مقصد، برنامه یا قانون…', cn_host: 'مقصد', cn_net: 'شبکه', cn_route: 'مسیر', cn_time: 'زمان', cn_close: 'بستن اتصال', cn_none: 'اتصالی نیست.', cn_proxy: 'تونل', cn_direct: 'مستقیم', cn_block: 'مسدود',
   upd_mihomo_d: 'هسته‌ی سوم (Clash.Meta)، اختیاری؛ بعد از نصب در تنظیمات › هسته‌ی هر پروتکل قابل انتخاب است',
-  uiZoom: 'اندازه‌ی رابط', visibleCols: 'ستون‌های جدول سرورها', cols_hint: 'راست‌کلیک: انتخاب ستون‌ها',
+  uiZoom: 'اندازه‌ی رابط', visibleCols: 'ستون‌های جدول سرورها', cols_hint: 'کشیدن لبه‌ی ستون: تغییر پهنا · راست‌کلیک: انتخاب ستون‌ها',
   test_udp: 'تست UDP', m_testUdp: 'تست UDP', col_udp: 'UDP', udp_no: 'ندارد', udp_failed: 'این سرور UDP را رد نکرد (یا جواب نداد)', udp_help: 'زمان جواب یک درخواست UDP از داخل سرور؛ نشان می‌دهد سرور UDP را رد می‌کند یا نه (تماس صوتی، بازی، QUIC).',
   udpTestTarget: 'مقصد تست UDP', udpTestTarget_help: 'سروری که در تست UDP از داخل هر سرور پرسیده می‌شود (host:port). پیش‌فرض یک سرور زمان (NTP) است؛ اگر جواب نداد، یک سرور تماس (STUN) هم پرسیده می‌شود.',
   test_all: 'تست کامل', test_all_d: 'تأخیر و UDP همه، بعد سرعت سالم‌ها', delay_connect: 'با زمان وصل شدن: {n} میلی‌ثانیه',
@@ -333,6 +333,8 @@ const fa = {
   lt_ipv6_unknown: 'معلوم نشد نشانی‌اش مال سرور است یا شما.',
   lt_foot: 'سایت‌هایی که در قوانین مسیریابی «مستقیم» گذاشته‌اید عمداً از تونل رد نمی‌شوند و اینجا حساب نشده‌اند.',
   lt_connect: 'اول وصل شوید.',
+  cols_edge: 'بکشید تا پهنا عوض شود؛ دوبار کلیک: اندازه‌ی نوشته‌ها',
+  cols_reset: 'پهنای پیش‌فرض ستون‌ها',
 };
 
 const en = {
@@ -392,7 +394,7 @@ const en = {
   username: 'User name', webdavUrl: 'WebDAV address', webdav_help: 'Your own server (Nextcloud, a NAS…). Only the encrypted backup is sent; its password never leaves this computer. https is required (except for a server in your network).', webdavDir: 'Folder', webdavUpload: 'Back up to WebDAV', webdavRestore: 'Restore from WebDAV', webdav_uploaded: 'Uploaded: {d}', webdav_empty: 'No backups in this folder.', WEBDAV_URL: 'Invalid WebDAV address (https required; put the user name and password in their own boxes).', WEBDAV_AUTH: 'WebDAV did not accept the user name or password.',
   nav_connections: 'Connections', cn_help: 'Where your programs connect to: address, route (tunnel, direct or blocked), data and time.', cn_count: '{n} {n|connection|connections}', cn_closeAll: 'Close all', cn_closedAll: 'All connections closed.', cn_xray: 'Xray does not tell the size or length of a connection; these are the destinations programs have asked for since you connected. For live sizes and a close button, choose sing-box for this server in Settings › Core per protocol.', cn_notRunning: 'Connect to a server first.', cn_search: 'Search destination, app or rule…', cn_host: 'Destination', cn_net: 'Net', cn_route: 'Route', cn_time: 'Time', cn_close: 'Close connection', cn_none: 'No connections.', cn_proxy: 'Tunnel', cn_direct: 'Direct', cn_block: 'Blocked',
   upd_mihomo_d: 'Third core (Clash.Meta), optional; once installed it can be chosen in Settings › Core per protocol',
-  uiZoom: 'Interface size', visibleCols: 'Server table columns', cols_hint: 'Right-click: choose columns',
+  uiZoom: 'Interface size', visibleCols: 'Server table columns', cols_hint: 'Drag a column edge to resize it · Right-click: choose columns',
   test_udp: 'UDP test', m_testUdp: 'Test UDP', col_udp: 'UDP', udp_no: 'No', udp_failed: 'This server did not carry UDP (or no answer)', udp_help: 'Time for a UDP request through the server; shows whether it carries UDP at all (calls, games, QUIC).',
   udpTestTarget: 'UDP test target', udpTestTarget_help: 'Server asked through each server during the UDP test (host:port). By default a time server (NTP); if it stays silent, a call server (STUN) is asked too.',
   test_all: 'Full test', test_all_d: 'delay and UDP of all, then the speed of the working ones', delay_connect: 'With connecting: {n} ms',
@@ -656,6 +658,8 @@ const en = {
   lt_ipv6_unknown: 'Could not tell whether its address is the server\'s or yours.',
   lt_foot: 'Sites your routing rules send direct skip the tunnel on purpose and are not counted here.',
   lt_connect: 'Connect first.',
+  cols_edge: 'Drag to resize; double-click to fit the text',
+  cols_reset: 'Default column widths',
 };
 
 const ru = {
@@ -715,7 +719,7 @@ const ru = {
   username: 'Имя пользователя', webdavUrl: 'Адрес WebDAV', webdav_help: 'Ваш собственный сервер (Nextcloud, NAS…). Отправляется только зашифрованная копия; её пароль не покидает этот компьютер. Нужен https (кроме сервера в локальной сети).', webdavDir: 'Папка', webdavUpload: 'Копия в WebDAV', webdavRestore: 'Восстановить из WebDAV', webdav_uploaded: 'Загружено: {d}', webdav_empty: 'В этой папке нет копий.', WEBDAV_URL: 'Неверный адрес WebDAV (нужен https; логин и пароль укажите в отдельных полях).', WEBDAV_AUTH: 'WebDAV не принял логин или пароль.',
   nav_connections: 'Соединения', cn_help: 'Куда подключаются программы: адрес, маршрут (туннель, напрямую или блок), объём и время.', cn_count: '{n} {n|соединение|соединения|соединений}', cn_closeAll: 'Закрыть все', cn_closedAll: 'Все соединения закрыты.', cn_xray: 'Ядро Xray не сообщает объём и длительность соединений; здесь показаны адреса, которые программы запрашивали с момента подключения. Чтобы видеть объём и закрывать соединения, выберите sing-box для этого сервера в Настройки › Ядро для протокола.', cn_notRunning: 'Сначала подключитесь к серверу.', cn_search: 'Поиск адреса, приложения или правила…', cn_host: 'Адрес', cn_net: 'Сеть', cn_route: 'Маршрут', cn_time: 'Время', cn_close: 'Закрыть соединение', cn_none: 'Соединений нет.', cn_proxy: 'Туннель', cn_direct: 'Напрямую', cn_block: 'Блок',
   upd_mihomo_d: 'Третье ядро (Clash.Meta), необязательное; после установки его можно выбрать в Настройки › Ядро для протокола',
-  uiZoom: 'Размер интерфейса', visibleCols: 'Столбцы таблицы серверов', cols_hint: 'Правый клик: выбор столбцов',
+  uiZoom: 'Размер интерфейса', visibleCols: 'Столбцы таблицы серверов', cols_hint: 'Потяните край столбца, чтобы изменить ширину · Правый клик: выбор столбцов',
   test_udp: 'Тест UDP', m_testUdp: 'Тест UDP', col_udp: 'UDP', udp_no: 'Нет', udp_failed: 'Сервер не пропустил UDP (или не ответил)', udp_help: 'Время ответа на UDP-запрос через сервер; показывает, пропускает ли он UDP (звонки, игры, QUIC).',
   udpTestTarget: 'Цель теста UDP', udpTestTarget_help: 'Сервер, к которому обращается тест UDP через каждый сервер (host:port). По умолчанию сервер времени (NTP); если он молчит, опрашивается и сервер звонков (STUN).',
   test_all: 'Полный тест', test_all_d: 'задержка и UDP всех, затем скорость рабочих', delay_connect: 'Вместе с подключением: {n} мс',
@@ -979,6 +983,8 @@ const ru = {
   lt_ipv6_unknown: 'Не удалось понять, чей это адрес: сервера или ваш.',
   lt_foot: 'Сайты, которые правила маршрутизации пускают напрямую, намеренно идут мимо туннеля и здесь не учитываются.',
   lt_connect: 'Сначала подключитесь.',
+  cols_edge: 'Потяните, чтобы изменить ширину; двойной щелчок — по содержимому',
+  cols_reset: 'Ширина столбцов по умолчанию',
 };
 
 const zh = {
@@ -1266,7 +1272,7 @@ const zh = {
   upd_mihomo_d: '第三个核心（Clash.Meta），可选；安装后可在“设置 › 各协议使用的核心”中选择',
   uiZoom: '界面大小',
   visibleCols: '服务器列表的列',
-  cols_hint: '右键：选择显示的列',
+  cols_hint: '拖动列边缘可调整宽度 · 右键：选择显示的列',
   test_udp: 'UDP 测试',
   m_testUdp: '测试 UDP',
   col_udp: 'UDP',
@@ -1834,6 +1840,8 @@ const zh = {
   lt_ipv6_unknown: '无法判断其地址属于服务器还是您自己。',
   lt_foot: '路由规则中设为直连的网站会有意绕过隧道，不计入此测试。',
   lt_connect: '请先连接。',
+  cols_edge: '拖动调整宽度；双击适应内容',
+  cols_reset: '恢复默认列宽',
 };
 
 const DICTS = { fa, en, ru, zh };

@@ -11,6 +11,7 @@ import { askLogin, needsLogin } from './ovpn.js';
 import { logLine } from './logs.js';
 import { profileName } from './routing.js';
 import { sortable } from '../drag.js';
+import { columnTemplate, moveEdge, sharesOf } from '../columns.js';
 import { plain } from '../errors.js';
 
 // --------------------------------------------------------------------------- connection card
@@ -246,12 +247,7 @@ function transportText(s) {
   return `${s.memberSub ? `${n ? `${num(n)} + ` : ''}${(S.subs.find((x) => x.id === s.memberSub) || {}).name || ''}` : num(n)} · ${t(`grp_s_${s.strategy || 'leastPing'}`)}`;
 }
 
-// Columns: the user can hide any but the name (header right-click or Settings); widths follow the window.
-const COL_WIDTH = {
-  // num: as wide as the longest number of this list (every row is its own grid, so not 'auto')
-  num: '3ch', name: 'minmax(170px, 2.2fr)', address: 'minmax(110px, 1.2fr)', port: 'minmax(56px, .3fr)', protocol: 'minmax(130px, 1.7fr)',
-  delay: 'minmax(150px, .7fr)', udp: 'minmax(70px, .4fr)', speed: 'minmax(80px, .5fr)',
-};
+// Columns: the user can hide any but the name (header right-click or Settings) and drag the edge between two names.
 const OPTIONAL_COLS = ['num', 'address', 'port', 'protocol', 'delay', 'speed'];
 function visibleCols(udp) {
   const hidden = new Set(S.settings.hiddenCols || []);
@@ -259,10 +255,71 @@ function visibleCols(udp) {
 }
 export function columnsMenu(at) {
   const hidden = new Set(S.settings.hiddenCols || []);
-  showMenu(at, OPTIONAL_COLS.map((c) => ({
+  const resized = Object.keys(S.settings.colWidths || {}).length > 0;
+  showMenu(at, [...OPTIONAL_COLS.map((c) => ({
     label: t(c === 'address' ? 'col_address' : c === 'num' ? 'col_num_menu' : `col_${c}`), icon: hidden.has(c) ? null : 'check', checked: !hidden.has(c),
     onClick: () => { if (hidden.has(c)) hidden.delete(c); else hidden.add(c); run(() => api.setSettings({ hiddenCols: [...hidden] })); },
-  })));
+  })), ...(resized ? ['sep', { label: t('cols_reset'), icon: 'refresh', onClick: () => run(() => api.setSettings({ colWidths: {} })) }] : [])]);
+}
+
+/** The shares while an edge is being dragged (saved when it is let go). */
+let dragWidths = null;
+const colWidths = () => dragWidths || S.settings.colWidths;
+
+/** Widths (px) of the columns as they are drawn now, without the row number. */
+const tracksOf = (row, from) => getComputedStyle(row).gridTemplateColumns.split(' ').map(parseFloat).slice(from);
+
+/** The edge behind a column name: drag to resize, double-click to fit the column to its content. */
+function colEdge(cols, i, numWidth) {
+  const from = cols[0] === 'num' ? 1 : 0;
+  const names = cols.slice(from);
+  const at = i - from;
+  const draw = (table, shares) => table.style.setProperty('--cols', columnTemplate(cols, shares, numWidth));
+  return h('span', {
+    class: 'col-edge', 'aria-hidden': 'true', title: t('cols_edge'),
+    onMousedown: (e) => e.preventDefault(), // no text selection: dragging selected text would take the mouse away
+    onDblclick: (e) => {
+      const table = e.currentTarget.closest('.table');
+      const saved = S.settings.colWidths;
+      const now = tracksOf(table.querySelector('.thead'), from);
+      // every row is its own grid: let each say how much its text needs, and take the widest
+      const tracks = columnTemplate(cols, saved, numWidth).match(/(?:calc|minmax)\([^)]*\)/g);
+      tracks[i] = 'max-content';
+      table.style.setProperty('--cols', tracks.join(' '));
+      const need = Math.ceil(Math.max(...[...table.querySelectorAll('.trow')].map((r) => tracksOf(r, from)[at])));
+      draw(table, saved);
+      run(() => api.setSettings({ colWidths: sharesOf(names, moveEdge(names, now, at, need - now[at]), saved) }));
+    },
+    onPointerdown: (e) => {
+      if (e.button !== 0) return;
+      const edge = e.currentTarget;
+      const head = edge.closest('.thead');
+      const start = tracksOf(head, from);
+      const saved = S.settings.colWidths;
+      const sign = getComputedStyle(head).direction === 'rtl' ? -1 : 1;
+      const x0 = e.clientX;
+      const move = (m) => {
+        const dx = (m.clientX - x0) * sign;
+        if (!dragWidths && Math.abs(dx) < 3) return; // a click
+        if (head.children.length !== cols.length) return; // a column came or went meanwhile
+        dragWidths = sharesOf(names, moveEdge(names, start, at, dx), saved);
+        draw(head.parentElement, dragWidths); // only this property changes: no row is drawn again, however long the list is
+      };
+      const end = async () => {
+        edge.removeEventListener('pointermove', move);
+        edge.removeEventListener('lostpointercapture', end);
+        document.body.classList.remove('col-resizing');
+        if (!dragWidths) return;
+        await run(() => api.setSettings({ colWidths: dragWidths }));
+        dragWidths = null;
+        render();
+      };
+      edge.addEventListener('pointermove', move);
+      edge.addEventListener('lostpointercapture', end); // let go, or taken away (another window)
+      edge.setPointerCapture(e.pointerId);
+      document.body.classList.add('col-resizing');
+    },
+  });
 }
 
 /** Drag a row onto another to move it there (only in the list's own order, without search). */
@@ -790,6 +847,7 @@ function serversCard() {
   } else {
     const udp = showUdp();
     const cols = visibleCols(udp);
+    const numWidth = `calc(${Math.max(2, String(list.length).length)}ch + 4px)`; // as wide as the longest number (every row is its own grid, so not 'auto')
     const head = {
       num: () => h('span', { role: 'columnheader', class: 'th-num', title: t('col_num_menu') }, '#'),
       name: () => h('span', { role: 'columnheader' }, sortHeader('name', t('col_name'))),
@@ -805,8 +863,12 @@ function serversCard() {
       udp: () => h('span', { role: 'columnheader', title: t('udp_help') }, sortHeader('udp', t('col_udp'))),
       speed: () => h('span', { role: 'columnheader' }, sortHeader('speed', t('col_speed'))),
     };
-    content = h('div', { class: `table ${udp ? 'has-udp' : ''}`, role: 'table', 'aria-label': t('nav_servers'), style: { '--cols': cols.map((c) => (c === 'num' ? `calc(${Math.max(2, String(list.length).length)}ch + 4px)` : COL_WIDTH[c])).join(' ') } },
-      h('div', { class: 'trow thead', role: 'row', title: t('cols_hint'), onContextmenu: (e) => { e.preventDefault(); columnsMenu({ x: e.clientX, y: e.clientY }); } }, ...cols.map((c) => head[c]())),
+    content = h('div', { class: `table ${udp ? 'has-udp' : ''}`, role: 'table', 'aria-label': t('nav_servers'), style: { '--cols': columnTemplate(cols, colWidths(), numWidth) } },
+      h('div', { class: 'trow thead', role: 'row', title: t('cols_hint'), onContextmenu: (e) => { e.preventDefault(); columnsMenu({ x: e.clientX, y: e.clientY }); } }, ...cols.map((c, i) => {
+        const cell = head[c]();
+        if (c !== 'num' && i < cols.length - 1) cell.append(colEdge(cols, i, numWidth));
+        return cell;
+      })),
       rowsWindow(list, udp));
   }
 

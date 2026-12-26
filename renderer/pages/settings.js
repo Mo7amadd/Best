@@ -380,7 +380,7 @@ const ACCENTS = { green: '#3DD68C', blue: '#5AA9FF', purple: '#B48CFF', orange: 
 // --------------------------------------------------------------------------- drawing helpers
 
 // Settings whose default is random or simply a personal choice: no "changed" dot for these.
-const NO_DOT = new Set(['language', 'lanUser', 'lanPass', 'theme', 'accent', 'density', 'uiZoom', 'hiddenCols', 'sidebarCollapsed']);
+const NO_DOT = new Set(['language', 'lanUser', 'lanPass', 'theme', 'accent', 'density', 'uiZoom', 'hiddenCols', 'colWidths', 'sidebarCollapsed']);
 function changed(key) {
   const d = S.defaults;
   if (!d || NO_DOT.has(key) || !(key in d)) return false;

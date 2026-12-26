@@ -767,6 +767,13 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 /* Server table: columns chosen by the user (widths from --cols), drag-and-drop ordering */
 .servers .table[style] .trow { grid-template-columns: var(--cols); }
+/* The edge between two column names: drag it to resize. The cell reaches over the gap (16px), where its edge sits. */
+.servers .thead > :has(> .col-edge) { position: relative; margin-inline-end: -16px; padding-inline-end: 16px; }
+.col-edge { position: absolute; inset-block: 0; inset-inline-end: 0; width: 16px; cursor: col-resize; touch-action: none; user-select: none; }
+.col-edge::after { content: ''; position: absolute; inset-block: 2px; inset-inline-start: 7px; width: 2px; border-radius: 1px; background: var(--border-strong); opacity: 0; transition: opacity .12s ease; }
+.thead:hover .col-edge::after { opacity: 1; }
+.col-edge:hover::after, .col-edge:active::after { background: var(--accent); }
+.col-resizing, .col-resizing * { cursor: col-resize !important; }
 .srow[draggable="true"] { cursor: grab; }
 .srow.dragging { opacity: .45; }
 .srow.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
