@@ -340,7 +340,7 @@ async function boot() {
     appendLog(entry);
     connectionsLog();
   });
-  api.on('toast', ({ kind, key, detail }) => toast(t(key, { d: kind === 'error' ? plain(detail) : detail }), kind, kind === 'error' ? 7000 : 4500));
+  api.on('toast', ({ kind, key, detail, to }) => toast(t(key, { d: kind === 'error' ? plain(detail) : detail, to }), kind, to ? 9000 : kind === 'error' ? 7000 : 4500));
   api.on('connections', (list) => { ui.connections = list; paintConnections(); });
   api.on('stats', (st) => {
     const had = Boolean(ui.stats);

@@ -514,6 +514,7 @@ function buildPages() {
             numField('httpPort', t('httpPort'), ...portRange),
             numField('pacPort', t('pacPort'), ...portRange)),
           textField('proxyBypass', t('proxyBypass'))),
+        card(t('grp_dead'), switchRow('autoSwitch', t('autoSwitch'), t('autoSwitch_d'))),
         // Microsoft Store apps exist on Windows only.
         IS_MAC ? null : card(t('sec_uwp'),
           h('div', { class: 'note' }, icon('info', 16), h('span', null, t('uwp_help'))),

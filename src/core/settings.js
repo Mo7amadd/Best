@@ -81,6 +81,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   testInsecure: false, // delay / speed / UDP tests of unencrypted servers at internet addresses
   proxyMode: 'off',
   lastOnMode: 'on',
+  autoSwitch: true, // Windows and macOS: the server stops answering → move to a working one of the same subscription
   proxyAsked: false, // the first working connection offers to turn the system proxy on, once
   tun: false,
 });
@@ -139,7 +140,7 @@ function sanitizeSettings(input) {
   for (const [k, list] of Object.entries(ENUMS)) {
     if (list.includes(src[k])) out[k] = src[k];
   }
-  for (const k of ['allowLan', 'sniffing', 'mux', 'fragment', 'tunStrictRoute', 'tunIpv6', 'autoStart', 'startMinimized', 'autoConnect', 'closeToTray', 'globalHotkey', 'autoCheckUpdates', 'betaUpdates', 'subViaProxy', 'subHwid', 'tun', 'statsEnabled', 'showExitIp', 'useSystemHosts', 'dnsIpv4Only', 'tunFakeIp', 'logToFile', 'sbMux', 'sbMuxPadding', 'sidebarCollapsed', 'testInsecure', 'proxyAsked']) {
+  for (const k of ['autoSwitch', 'allowLan', 'sniffing', 'mux', 'fragment', 'tunStrictRoute', 'tunIpv6', 'autoStart', 'startMinimized', 'autoConnect', 'closeToTray', 'globalHotkey', 'autoCheckUpdates', 'betaUpdates', 'subViaProxy', 'subHwid', 'tun', 'statsEnabled', 'showExitIp', 'useSystemHosts', 'dnsIpv4Only', 'tunFakeIp', 'logToFile', 'sbMux', 'sbMuxPadding', 'sidebarCollapsed', 'testInsecure', 'proxyAsked']) {
     if (typeof src[k] === 'boolean') out[k] = src[k];
   }
   out.socksPort = int(src.socksPort, 1025, 65535, d.socksPort);

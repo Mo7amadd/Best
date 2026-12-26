@@ -246,6 +246,12 @@ const fa = {
   about_report: 'گزارش مشکل',
   about_license: 'مجوز: GPL-3.0',
   about_free: 'Best رایگان و متن‌باز است.',
+  SERVER_LOOKING: 'سرور «{d}» جواب نمی‌دهد؛ دنبال یک سرور سالم می‌گردم…',
+  SERVER_NONE: 'سرورهای دیگر هم جواب ندادند؛ شاید اینترنت قطع است. کمی بعد دوباره امتحان می‌شود.',
+  SERVER_MOVED: '«{d}» جواب نمی‌داد؛ حالا روی «{to}» وصل هستید.',
+  grp_dead: 'اگر سرور قطع شد',
+  autoSwitch: 'رفتن خودکار به یک سرور سالم',
+  autoSwitch_d: 'فقط بین سرورهای همان اشتراک. کشور و IP خروجی ممکن است عوض شود.',
 };
 
 const en = {
@@ -482,6 +488,12 @@ const en = {
   about_report: 'Report a problem',
   about_license: 'Licence: GPL-3.0',
   about_free: 'Best is free and open source.',
+  SERVER_LOOKING: '“{d}” has stopped answering. Looking for a server that works…',
+  SERVER_NONE: 'The other servers do not answer either; the internet may be down. Best tries again shortly.',
+  SERVER_MOVED: '“{d}” did not answer. You are now on “{to}”.',
+  grp_dead: 'When a server goes down',
+  autoSwitch: 'Move to a working server automatically',
+  autoSwitch_d: 'Only among servers of the same subscription. Your exit country and IP may change.',
 };
 
 const ru = {
@@ -718,6 +730,12 @@ const ru = {
   about_report: 'Сообщить о проблеме',
   about_license: 'Лицензия: GPL-3.0',
   about_free: 'Best — бесплатная программа с открытым кодом.',
+  SERVER_LOOKING: 'Сервер «{d}» не отвечает. Ищем рабочий сервер…',
+  SERVER_NONE: 'Другие серверы тоже не отвечают; возможно, нет интернета. Best скоро попробует снова.',
+  SERVER_MOVED: '«{d}» не отвечал. Теперь вы подключены к «{to}».',
+  grp_dead: 'Если сервер перестал отвечать',
+  autoSwitch: 'Автоматически переходить на рабочий сервер',
+  autoSwitch_d: 'Только среди серверов той же подписки. Страна и внешний IP могут измениться.',
 };
 
 const zh = {
@@ -1486,6 +1504,12 @@ const zh = {
   about_report: '报告问题',
   about_license: '许可证：GPL-3.0',
   about_free: 'Best 免费且开源。',
+  SERVER_LOOKING: '“{d}”没有响应，正在寻找可用的服务器…',
+  SERVER_NONE: '其他服务器也没有响应，可能是网络断开了。Best 稍后会再试。',
+  SERVER_MOVED: '“{d}”没有响应，现已连接到“{to}”。',
+  grp_dead: '服务器失去响应时',
+  autoSwitch: '自动切换到可用的服务器',
+  autoSwitch_d: '仅限同一订阅中的服务器。出口国家和 IP 可能会改变。',
 };
 
 const DICTS = { fa, en, ru, zh };

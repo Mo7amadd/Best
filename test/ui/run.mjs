@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 
@@ -1264,6 +1265,44 @@ try {
     })()`);
     assert([...r.quick, ...r.stopped, r.failed].every((x) => x === 'ok'), JSON.stringify(r));
   }, 60000);
+
+  await check('the server in use dies: Best moves to a working one; not from a server the user has just chosen', async () => {
+    const xray = ['cores/xray/xray.exe', `cores-mac-${process.arch}/xray/xray`, 'cores/xray/xray'].map((f) => path.join(ROOT, 'resources', f)).find((f) => fs.existsSync(f));
+    if (!xray) throw new Skip('no Xray in resources');
+    // Two servers on this computer: whatever is asked through them, a small web page here answers.
+    const web = http.createServer((_q, r) => { r.statusCode = 204; r.end(); });
+    await new Promise((r) => web.listen(0, '127.0.0.1', r));
+    const user = 'b831381d-6324-4d53-ad4f-8cda48b30811';
+    const ports = [await freePort(), await freePort(), await freePort()]; // the third one stays dead
+    const cores = ports.slice(0, 2).map((port) => {
+      const x = spawn(xray, ['run', '-c', 'stdin:'], { stdio: ['pipe', 'ignore', 'ignore'] });
+      x.stdin.end(JSON.stringify({ inbounds: [{ listen: '127.0.0.1', port, protocol: 'vless', settings: { clients: [{ id: user }], decryption: 'none' } }], outbounds: [{ protocol: 'freedom', settings: { redirect: `127.0.0.1:${web.address().port}`, firewall: [{ action: 'allow' }] } }] }));
+      return x;
+    });
+    const before = await ev(`best.getState().then((s) => ({ testUrl: s.settings.testUrl, ids: s.servers.map((x) => x.id) }))`);
+    const now = () => ev(`best.getState().then((s) => ({ on: (s.servers.find((x) => x.id === s.activeId) || {}).remark, answers: s.answers }))`);
+    const program = () => { const q = http.request({ host: '127.0.0.1', port: base + 1, path: 'http://site.example/', agent: false, timeout: 1500 }, (r) => r.resume()); q.on('error', () => {}); q.on('timeout', () => q.destroy()); q.end(); };
+    const until = async (ok, seconds) => { for (let i = 0; i < seconds * 2; i++) { program(); if (ok(await now())) return true; await wait(500); } return false; };
+    const connect = (n) => ev(`best.getState().then((s) => best.connect(s.servers.find((x) => x.remark === 'ui-alive-${n}').id))`);
+    try {
+      await ev(`best.setSettings({ testUrl: 'http://probe.example/' })`);
+      await ev(`best.importText(${JSON.stringify(ports.map((p, i) => `vless://${user}@127.0.0.1:${p}?security=none&type=tcp#ui-alive-${'abc'[i]}`).join('\n'))})`);
+      await connect('c');
+      assert(await until((s) => s.answers === 'no', 20), 'the dead server was not noticed');
+      await wait(3000);
+      assert((await now()).on === 'ui-alive-c', 'left a server the user had just chosen');
+      await connect('a');
+      assert(await until((s) => s.answers === 'yes', 15), 'the first server does not answer');
+      cores[0].kill();
+      assert(await until((s) => s.on === 'ui-alive-b' && s.answers === 'yes', 45), `not moved: ${JSON.stringify(await now())}`);
+    } finally {
+      await ev(`best.disconnect()`);
+      await ev(`best.setSettings({ testUrl: ${JSON.stringify(before.testUrl)} })`);
+      await ev(`best.getState().then((s) => best.removeServers(s.servers.filter((x) => !${JSON.stringify(before.ids)}.includes(x.id)).map((x) => x.id)))`);
+      for (const c of cores) c.kill();
+      web.close();
+    }
+  }, 100000);
 
   await check('tray window: Disconnect button shows while connected and stops the core', async () => {
     const list = await (await fetch(`http://127.0.0.1:${cdpPort}/json`)).json();

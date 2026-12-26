@@ -3,7 +3,7 @@
 
 const {
   app, BrowserWindow, ipcMain, protocol, net: enet, session, Menu, Tray, nativeImage, screen,
-  clipboard, dialog, shell, desktopCapturer, nativeTheme, globalShortcut, systemPreferences, powerMonitor,
+  clipboard, dialog, Notification, shell, desktopCapturer, nativeTheme, globalShortcut, systemPreferences, powerMonitor,
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -23,6 +23,7 @@ const { readJson, writeJson, dataDir, canEncrypt, allowKeychainReset } = require
 const { StatsPoller } = require('./stats');
 const { restoreRemoved } = require('./undo');
 const { ServerHealth } = require('./health');
+const { AutoSwitch, candidates } = require('./autoswitch');
 const loopback = require('./loopback');
 const appUpd = require('./appupdate');
 const { davClient } = require('./webdav');
@@ -332,13 +333,16 @@ function broadcast() {
   updateTray();
 }
 
-function toast(kind, key, detail = '') {
-  send('toast', { kind, key, detail: cleanText(detail, 300) });
+function toast(kind, key, detail = '', to = '') {
+  send('toast', { kind, key, detail: cleanText(detail, 300), to: cleanText(to, 120) });
 }
 
 // ------------------------------------------------------------------ connection
 
-async function connect(id) {
+/** `by`: 'user' (chose this server), 'auto' (start, new settings) or 'switch' (the last server went silent). */
+async function connect(id, { by = 'user' } = {}) {
+  if (by !== 'switch') switcher.cancel();
+  chosenByUser = by === 'user';
   const server = servers.find((s) => s.id === (id || activeId));
   if (!server) throw new Error('NO_SERVER');
   activeId = server.id;
@@ -382,13 +386,56 @@ const health = new ServerHealth(async () => {
 const ownProxy = () => ({ proxyRules: `http=127.0.0.1:${settings.httpPort};https=127.0.0.1:${settings.httpPort}` });
 /** Not with a full config of the user's own ports, nor when the routing sends everything direct. */
 const canAskServer = (s) => !(s.protocol === 'custom' && !s.managedInbounds) && effRouting().mode !== 'direct';
-health.on('change', ({ lost }) => {
+health.on('change', ({ answers, lost }) => {
   const s = activeServer();
-  if (lost) {
-    cores.log('app', '[Warning] the server has stopped answering');
-    toast('warning', 'SERVER_SILENT', s ? s.remark || s.address : '');
-  }
+  if (lost) cores.log('app', '[Warning] the server has stopped answering');
+  if (answers === 'yes') { chosenByUser = false; switcher.cancel(); }
+  // A server the user has just chosen, and that never answered, is not left without asking.
+  if (answers === 'no' && s && !chosenByUser && canSwitch(s)) switcher.look();
+  else if (lost) toast('warning', 'SERVER_SILENT', nameOfServer(s));
   broadcast();
+});
+
+// ------------------------------------------------------------------ … and if it does not: another one
+let chosenByUser = false; // … and it has not answered yet
+const nameOfServer = (s) => (s ? s.remark || s.address : '');
+const canSwitch = (s) => settings.autoSwitch && s.protocol !== 'group' && candidates(servers, s, isInsecure).length > 0; // a group has its own way
+const switcher = new AutoSwitch({
+  current: activeServer,
+  list: (left) => candidates(servers, activeServer() || {}, isInsecure, left),
+  test: async (list, run, onResult) => {
+    if (!enet.isOnline()) return;
+    // A second OpenVPN connection with the same account can end the first one: not next to the one in use.
+    const good = list.filter((s) => !(s.protocol === 'openvpn' && s.id === activeId) && !configProblem(s));
+    const values = new Map();
+    await measureAll({ ...testContext(), log: () => {} }, run, good, 'real', {
+      started() {},
+      speed() {},
+      result(s, _field, value, { connect: ms } = {}) { if (!run.cancelled) { values.set(s, [value, ms]); onResult(s, value); } },
+    });
+    // Without any answer the failures say nothing about the servers (no internet): the list keeps its results.
+    if (![...values.values()].some(([v]) => v >= 0)) return;
+    for (const [s, [v, ms]] of values) { s.delay = v; if (ms) s.connect = ms; else delete s.connect; }
+    saveServers();
+    broadcast();
+  },
+  go: async (s) => {
+    if (!servers.includes(s)) return false; // deleted, or replaced by an update of its subscription
+    try { await connect(s.id, { by: 'switch' }); return true; } catch (e) { reportConnectError(e); return false; }
+  },
+});
+switcher.on('looking', () => { cores.log('app', 'looking for a server that answers'); toast('warning', 'SERVER_LOOKING', nameOfServer(activeServer())); });
+switcher.on('none', () => { cores.log('app', '[Warning] no other server answers either; trying again later'); toast('warning', 'SERVER_NONE'); });
+switcher.on('alive', () => health.check());
+switcher.on('moved', (from, to) => {
+  cores.log('app', `moved to another server: ${nameOfServer(to)}`);
+  toast('success', 'SERVER_MOVED', nameOfServer(from), nameOfServer(to));
+  // The exit address is another one now: said outside the window too when the window is not on screen.
+  if (mainWin && !mainWin.isDestroyed() && mainWin.isVisible() && !mainWin.isMinimized()) return;
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: 'Best', body: trayI18n(settings.language).moved.replace('{from}', nameOfServer(from)).replace('{to}', nameOfServer(to)), silent: true });
+  n.on('click', showMain);
+  n.show();
 });
 let openedNow = false; // a program opened a connection through the tunnel since the last second
 
@@ -602,6 +649,7 @@ async function toggleProxy() {
 }
 
 async function disconnect() {
+  switcher.cancel();
   exitInfo = null; exitSeq++;
   await cores.stop();
   await safeApplyProxy('off');
@@ -645,7 +693,7 @@ async function applyProxyMode() {
 
 async function restartIfRunning() {
   if (cores.state.running && activeServer()) {
-    try { await connect(activeId); } catch (e) { reportConnectError(e); }
+    try { await connect(activeId, { by: 'auto' }); } catch (e) { reportConnectError(e); }
   }
 }
 
@@ -839,6 +887,26 @@ const TEST_NAME = { tcping: 'TCP ping', real: 'real delay', speed: 'speed', udp:
 const FIELD_NAME = { delay: 'delay', udp: 'UDP', speed: 'speed' };
 const TEST_FIELDS = { speed: ['speed'], udp: ['udp'], all: ['delay', 'udp', 'speed'] }; // others: delay
 
+/** Why the config of this server cannot be built ('' = it can). */
+function configProblem(s) {
+  try { checkSs2022Key(s); needLogins([s]); return ''; } catch (e) { return cleanText(e.message, 120) || 'not valid'; }
+}
+
+/** What testrun.js needs to know for one run. */
+function testContext() {
+  const coreName = (s) => (s.protocol === 'custom' ? `${s.core || 'xray'}, full config` : coreOf(s));
+  return {
+    settings, cores, coreOf, withDefaults,
+    nameOf: (s) => `${(s.remark || s.address || s.protocol).slice(0, 60)} (${s.protocol}, ${coreName(s)})`,
+    // With TUN on, or the cores bound to an adapter of their own, a plain connection from here takes another way than theirs.
+    locals: cores.tun || settings.bindInterface || settings.sendThrough ? ownAddresses() : null,
+    // A second OpenVPN connection with the same account can end the first one: the server in use is
+    // measured through the connection it already has.
+    livePorts: (s) => (s.protocol === 'openvpn' && cores.state.running && cores.state.serverId === s.id ? { http: settings.httpPort, socks: settings.socksPort } : null),
+    log: (t) => cores.log('app', t),
+  };
+}
+
 /** kind 'all': delay and UDP of every server, then the speed of the working ones, the quickest first. */
 async function runTests(ids, kind) {
   if (testRun) testRun.cancelled = true;
@@ -868,8 +936,8 @@ async function runTests(ids, kind) {
   };
   const t0 = Date.now();
   const why = new Map(); // `field server id` → reason of its failure
-  const coreName = (s) => (s.protocol === 'custom' ? `${s.core || 'xray'}, full config` : coreOf(s));
-  const nameOf = (s) => `${(s.remark || s.address || s.protocol).slice(0, 60)} (${s.protocol}, ${coreName(s)})`;
+  const ctx = testContext();
+  const { nameOf } = ctx;
   const unit = (f, v) => (f === 'speed' ? `${v} MB/s` : `${v} ms`);
   cores.log('app', `test ${TEST_NAME[kind]}: ${list.length} server(s) — ${kind === 'all' ? [how.real(), how.udp(), how.speed()].join('; ') : how[kind]()}`);
   const on = {
@@ -887,12 +955,6 @@ async function runTests(ids, kind) {
       }
     },
   };
-  // With TUN on, or the cores bound to an adapter of their own, a plain connection from here takes another way than theirs.
-  const locals = cores.tun || settings.bindInterface || settings.sendThrough ? ownAddresses() : null;
-  // A second OpenVPN connection with the same account can end the first one: the server in use is
-  // measured through the connection it already has.
-  const livePorts = (s) => (s.protocol === 'openvpn' && cores.state.running && cores.state.serverId === s.id ? { http: settings.httpPort, socks: settings.socksPort } : null);
-  const ctx = { settings, cores, coreOf, withDefaults, nameOf, locals, livePorts, log: (t) => cores.log('app', t) };
 
   try {
     if (kind === 'tcping') await pingAll(ctx, run, list, on);
@@ -900,7 +962,9 @@ async function runTests(ids, kind) {
       // A server whose config cannot be built (e.g. a bad Shadowsocks 2022 key) would stop its whole
       // test core from starting: fail it on its own and keep it out.
       const good = list.filter((s) => {
-        try { checkSs2022Key(s); needLogins([s]); return true; } catch (e) { on.result(s, fields[0], -1, { reason: `config: ${cleanText(e.message, 120)}` }); return false; }
+        const problem = configProblem(s);
+        if (problem) on.result(s, fields[0], -1, { reason: `config: ${problem}` });
+        return !problem;
       });
       await measureAll(ctx, run, good, kind, on);
       if (kind === 'all' && !run.cancelled) {
@@ -1346,7 +1410,7 @@ async function relaunchAsAdmin() {
     cleanedUp = false;
     cores.log('app', `run as administrator cancelled: ${String(e.message || e).split('\n')[0].slice(0, 160)}`);
     toast('warning', 'adminCancelled');
-    if (wasRunning && activeServer()) await connect(activeId).catch(reportConnectError);
+    if (wasRunning && activeServer()) await connect(activeId, { by: 'auto' }).catch(reportConnectError);
     else await applyProxyMode().catch(() => {});
     return false;
   }
@@ -1390,7 +1454,7 @@ function createUpdater() {
       if (was) await cores.stopMain();
       return was;
     },
-    afterSwap: async (_id, was) => { if (was && activeServer()) await connect(activeId).catch(reportConnectError); },
+    afterSwap: async (_id, was) => { if (was && activeServer()) await connect(activeId, { by: 'auto' }).catch(reportConnectError); },
     log: (m) => cores.log('app', m),
   });
   updater.on('state', () => broadcast());
@@ -1685,6 +1749,7 @@ const ipcActions = {
     }
     saveSettings();
     if (before.autoStart !== settings.autoStart) applyLoginItem();
+    if (!settings.autoSwitch) switcher.cancel();
     if (before.globalHotkey !== settings.globalHotkey || JSON.stringify(before.hotkeys) !== JSON.stringify(settings.hotkeys)) applyGlobalHotkey();
     if (before.autoCheckUpdates !== settings.autoCheckUpdates) scheduleUpdateChecks();
     if (before.betaUpdates !== settings.betaUpdates) checkAppUpdate(); // the other channel may have something else
@@ -2193,7 +2258,7 @@ app.whenReady().then(async () => {
   });
 
   if (activeServer()) {
-    try { await connect(activeId); } catch (e) { reportConnectError(e); }
+    try { await connect(activeId, { by: 'auto' }); } catch (e) { reportConnectError(e); }
   } else {
     await safeApplyProxy('off');
   }
