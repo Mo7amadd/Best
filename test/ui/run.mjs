@@ -1093,6 +1093,7 @@ try {
     const saved = await ev(`best.getState().then((s) => s.routing.profiles.flatMap((p) => p.rules).at(-1))`);
     assert(saved && saved.remark === names[0] && saved.process.join(', ') === names[1], `${JSON.stringify(names)} → ${JSON.stringify(saved)}`);
     await ev(`best.getState().then((s) => best.setRouting({ profiles: s.routing.profiles.map((p) => ({ ...p, rules: [] })) }))`);
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300); // the next checks need the servers page
   });
   await check('server editor: saving an empty form marks the first empty box, in view', async () => {
     await ev(`import(new URL('pages/editor.js', document.baseURI).href).then((m) => { m.openEditor(); })`); await wait(500);
