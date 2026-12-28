@@ -178,7 +178,7 @@ function buildAndroidConfig(server, settings, routing, { loopbackPort = 0, count
   if (!server || server.protocol === 'group') throw new AndroidConfigError('UNSUPPORTED_ON_ANDROID');
   if (x.needsSingBox(server)) throw new AndroidConfigError('NEEDS_SINGBOX');
   const s = prepSettings(settings, sdk);
-  return androidize(x.buildXrayConfig(withDefaults(server, settings), s, routingFor(routing, country), { loopbackPort }), s);
+  return androidize(checkCerts(x.buildXrayConfig(withDefaults(server, settings), s, routingFor(routing, country), { loopbackPort })), s);
 }
 
 function withStats(config) {
@@ -187,6 +187,13 @@ function withStats(config) {
     ...(config.policy || {}),
     system: { ...((config.policy && config.policy.system) || {}), statsOutboundUplink: true, statsOutboundDownlink: true },
   };
+}
+
+/** Xray 26 no longer starts with "accept any certificate" (allowInsecure): said plainly instead of "refused". */
+function checkCerts(config) {
+  const any = (o) => { const ss = o && o.streamSettings; return Boolean(ss && ss.tlsSettings && ss.tlsSettings.allowInsecure === true); };
+  if ((config.outbounds || []).some(any)) throw new AndroidConfigError('INSECURE_CERT');
+  return config;
 }
 
 /**
@@ -206,7 +213,7 @@ function parseCustom(server) {
   delete c.metrics;
   delete c.reverse;
   c.outbounds = outbounds;
-  return c;
+  return checkCerts(c);
 }
 
 function customConfig(server, settings) {
@@ -340,13 +347,13 @@ function buildAndroidSession(server, settings, routing, { loopbackPort = 0, coun
   const main = plan.main;
   const mainLoop = main && x.needsLoopback(main) ? loopbackPort || randomPort() : 0;
   if (!plan.members && !plan.front) {
-    return { xray: androidize(x.buildXrayConfig(main, s, r, { loopbackPort: mainLoop }), s), singbox: null };
+    return { xray: androidize(checkCerts(x.buildXrayConfig(main, s, r, { loopbackPort: mainLoop })), s), singbox: null };
   }
   const loopPorts = (plan.members || []).map((m) => (x.needsLoopback(m) ? randomPort() : 0));
   const frontLoopPort = plan.front && x.needsLoopback(plan.front) ? randomPort() : 0;
   const config = G.buildComposite(plan, s, r, { loopPorts, loopbackPort: mainLoop, frontLoopPort });
   if (plan.fallback) withFallback(config, plan.fallback, s);
-  return { xray: androidize(config, s), singbox: null };
+  return { xray: androidize(checkCerts(config), s), singbox: null };
 }
 
 /**
@@ -375,7 +382,7 @@ function buildDelayConfig(server, settings) {
       routing: { domainStrategy: 'AsIs', rules: [{ type: 'field', inboundTag: ['loop-in'], outboundTag: 'loop-out' }] },
     };
   }
-  return { log: { loglevel: 'none' }, outbounds };
+  return checkCerts({ log: { loglevel: 'none' }, outbounds });
 }
 
 /**
