@@ -44,6 +44,9 @@ object VpnState {
      */
     @Volatile var tunnel: com.best.client.net.Socks.Endpoint? = null
 
+    /** While connected: what this connection was started with. */
+    @Volatile var session: Session? = null
+
     fun set(next: Snapshot) {
         current = next
         main.post { stateListeners.forEach { it(next) } }

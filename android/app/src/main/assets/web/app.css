@@ -322,6 +322,18 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 [dir="rtl"] .field select { background-position: 15px 22px, 20px 22px; }
 .field select:focus { border-color: var(--accent); }
 .field textarea.json { min-height: 320px; font-size: 12.5px; white-space: pre; overflow-x: auto; }
+.lt-verdict { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: var(--fair-soft); color: var(--fair); }
+.note > svg, .note > .icon, .lt-verdict > svg, .lt-verdict > .icon { flex: 0 0 auto; }
+.lt-verdict.good { background: var(--accent-soft); color: var(--accent); }
+.lt-verdict.bad { background: var(--bad-soft); color: var(--bad); }
+.lt-verdict b { font-size: 17px; }
+.lt-verdict small { color: var(--text2); }
+.lt-row { align-items: flex-start; }
+.lt-sign { display: inline-flex; padding-top: 2px; color: var(--fair); }
+.lt-sign.good { color: var(--accent); }
+.lt-sign.bad { color: var(--bad); }
+.lt-ips { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.lt-foot { font-size: 12px; line-height: 1.5; color: var(--text3); }
 .note.bad { background: var(--bad-soft); color: var(--bad); margin-bottom: 6px; }
 
 /* ------------------------------------------------------------- QR */

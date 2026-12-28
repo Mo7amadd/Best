@@ -178,6 +178,11 @@ class MainActivity : ComponentActivity() {
         fileSaver.launch(name)
     }
 
+    /** Android's list of VPN apps, where "Always-on VPN" and "Block connections without VPN" are. */
+    fun openVpnSettings() {
+        try { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+    }
+
     /** Android's page where the user lets Best install its own updates. */
     fun openInstallSettings() {
         if (Build.VERSION.SDK_INT < 26) return

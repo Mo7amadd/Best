@@ -73,6 +73,11 @@ class BestVpnService : VpnService() {
      */
     @Volatile private var starts = 0
 
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= 29) locked = { isLockdownEnabled }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             asks.incrementAndGet()
@@ -120,6 +125,7 @@ class BestVpnService : VpnService() {
         asks.incrementAndGet()
         switcher.close()
         health.close()
+        locked = null
         worker.execute {
             val wasUp = core != null || tun != null
             teardown()
@@ -160,6 +166,7 @@ class BestVpnService : VpnService() {
             synchronized(CoreLock) { c.startLoop(withFetch, pfd?.fd ?: 0) }
             core = c
             VpnState.tunnel = fetch
+            VpnState.session = s
             upTotal = 0
             downTotal = 0
             VpnState.setTraffic(VpnState.Traffic(0, 0, 0, 0))
@@ -266,6 +273,7 @@ class BestVpnService : VpnService() {
     private fun teardown() {
         main.post { if (core == null) health.stop() }
         VpnState.tunnel = null
+        VpnState.session = null
         ticker?.shutdownNow()
         ticker = null
         core?.let {
@@ -433,13 +441,18 @@ class BestVpnService : VpnService() {
         private const val EXTRA_BY_USER = "byUser"
         private const val NOTIFICATION_ID = 1
         private const val MOVED_ID = 2
-        private const val TUN_V4 = "172.19.0.1"
-        private const val TUN_DNS_V4 = "172.19.0.2"
+        const val TUN_V4 = "172.19.0.1"
+        const val TUN_DNS_V4 = "172.19.0.2"
         private const val TUN_V6 = "fdfe:dcba:9876::1"
 
         /** Outbounds that are not traffic to the server. */
         private val LOCAL_TAGS = setOf("direct", "block", "dns-out", "loop-out")
         private val LEVELS = setOf("debug", "info", "warning", "error", "none")
+
+        private var locked: (() -> Boolean)? = null
+
+        /** Android's "Block connections without VPN" for Best; null when it can't be asked (before Android 10). */
+        fun lockdown(): Boolean? = try { locked?.invoke() } catch (_: Exception) { null }
 
         /** `byUser`: the user chose this server just now (see chosenByUser). */
         fun start(ctx: Context, s: Session, byUser: Boolean = false) {

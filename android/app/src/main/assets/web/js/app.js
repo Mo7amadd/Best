@@ -13,6 +13,7 @@ import { createOvpn, openQuestions } from './ovpn.js';
 import { sheetDrag } from './sheetdrag.js';
 import { fillUi, phoneRegion, serverIps, sessionFor } from './session.js';
 import { look } from './switch.js';
+import { judge, readAddress } from './leak.js';
 import { NOTICES } from './notices.js';
 import { startRemote } from './tv.js';
 
@@ -1340,7 +1341,9 @@ function viewSettings() {
       h('button', { class: 'item', onClick: () => { S.page = 'advanced'; render(); } }, icon('settings', 19, 1.8),
         h('div', { class: 'item-main' }, t('adv'), h('small', null, t('advHint'))), chevron()),
       h('button', { class: 'item', onClick: () => { S.page = 'logs'; more.startLogs(); render(); } }, icon('info', 19, 1.8),
-        h('div', { class: 'item-main' }, t('logs'), h('small', null, t('logsHint'))), chevron())),
+        h('div', { class: 'item-main' }, t('logs'), h('small', null, t('logsHint'))), chevron()),
+      h('button', { class: 'item', 'data-key': 'leak', onClick: leakTest }, icon('shield', 19, 1.8),
+        h('div', { class: 'item-main' }, t('lt_title'), h('small', null, t('lt_help'))), chevron())),
     h('div', { class: 'section-label' }, t('backupTitle')),
     glass('div', 'group', null,
       h('button', { class: 'item', onClick: () => more.exportSheet('file') }, icon('upload', 19, 1.8),
@@ -1466,6 +1469,10 @@ function viewSheet() {
   } else if (sh.type === 'licenses') {
     title = t('licenses');
     body = [glass('div', 'group', null, h('div', { class: 'item log-line ltr', dir: 'ltr', style: { wordBreak: 'normal', overflowWrap: 'anywhere' } }, NOTICES))];
+  } else if (sh.type === 'leak') {
+    title = t('lt_title');
+    body = sh.result ? leakReport(sh.result) : [h('div', { class: 'empty' }, sh.error ? null : h('span', { class: 'mini-spin' }), h('span', null, sh.error || t('lt_running')))];
+    if (sh.result || sh.error) body.push(h('button', { class: 'btn primary', onClick: leakTest }, icon('refresh', 18, 1.9), t('lt_again')));
   } else if (sh.type === 'language') {
     // Each language in its own script, with its English name under it.
     const LANG_EN = { fa: 'Persian', ru: 'Russian', zh: 'Chinese', ar: 'Arabic' };
@@ -1728,16 +1735,44 @@ function applyLook() {
 
 // ------------------------------------------------------------------ native events
 
+/** The leak test (leak.js), in a sheet of its own. */
+async function leakTest() {
+  if (S.vpn.phase !== 'connected') return showToast(t('lt_connect'), true);
+  const sh = { type: 'leak' };
+  openSheet(sh);
+  try {
+    const f = await call('net.leaks', { url: S.settings.ipCheckUrl || 'https://www.cloudflare.com/cdn-cgi/trace' });
+    if (f.changed) sh.error = t('lt_changed');
+    else sh.result = judge({ ...f, direct: Core.routing.effectiveRouting(S.routing).mode === 'direct' && (S.servers.find((s) => s.id === connectedId) || {}).protocol !== 'custom' });
+  } catch (e) { sh.error = e.code === 'NOT_CONNECTED' ? t('lt_changed') : errText(e.code); }
+  if (sh.result) logApp('info', `leak test: ${sh.result.verdict} (${sh.result.rows.map((r) => `${r.id} ${r.text}`).join(', ')})`);
+  if (S.sheet === sh) render();
+}
+
+function leakReport(r) {
+  const tone = { safe: 'good', part: 'warn', leak: 'bad', unknown: 'warn' }[r.verdict];
+  const sign = { ok: ['good', 'check'], bad: ['bad', 'close'], warn: ['warn', 'alert'], unknown: ['warn', 'info'] };
+  const address = (label, a) => (a ? h('span', null, `${label}: `, h('bdi', { dir: 'ltr', class: 'mono' }, a.cc ? `${a.ip} · ${a.cc}` : a.ip)) : null);
+  return [
+    h('div', { class: `lt-verdict ${tone}`, role: 'status' }, icon(tone === 'good' ? 'shield' : 'alert', 26, 1.8),
+      h('div', { class: 'item-main' }, h('b', null, t(`lt_v_${r.verdict}`)), h('small', null, t(`lt_v_${r.verdict}_d`)))),
+    h('div', { class: 'group' }, r.rows.map((x) => h('div', { class: 'item lt-row' },
+      h('span', { class: `lt-sign ${sign[x.state][0]}` }, icon(sign[x.state][1], 18, 2.2)),
+      h('div', { class: 'item-main' }, t(`lt_${x.id}`), h('small', null, t(`lt_${x.id}_${x.text}`, { n: num(r.count) })),
+        x.id === 'ip' && r.exit ? h('small', { class: 'lt-ips' }, address(t('lt_seen'), r.exit), address(t('lt_own'), r.own)) : null)))),
+    r.tip ? h('div', { class: 'note' }, icon('info', 18, 1.9), h('span', null, t('lt_lock'))) : null,
+    r.tip ? h('button', { class: 'btn', onClick: () => call('app.vpnSettings').catch(() => {}) }, icon('settings', 18, 1.9), t('lt_lockOpen')) : null,
+    h('small', { class: 'lt-foot' }, t('lt_foot')),
+  ];
+}
+
 /** Which address and country sites see now (through the connection). */
 async function checkExit() {
   if (!S.settings.showExitIp || S.vpn.phase !== 'connected') return;
   try {
     const r = await call('net.fetch', { url: S.settings.ipCheckUrl || 'https://www.cloudflare.com/cdn-cgi/trace', userAgent: '' });
-    const body = String(r.body || '').slice(0, 4000);
-    let ip = (/^ip=(.+)$/m.exec(body) || [])[1] || '';
-    let cc = (/^loc=(\w+)$/m.exec(body) || [])[1] || '';
-    if (!ip) { try { const j = JSON.parse(body); ip = j.ip || j.query || ''; cc = j.country_code || j.countryCode || j.country || ''; } catch { /* not JSON */ } }
-    if (ip && S.vpn.phase === 'connected') { S.exit = { ip: Core.util.cleanText(ip, 45), cc: Core.util.cleanText(cc, 3).toUpperCase() }; render(); }
+    const exit = readAddress(String(r.body || '').slice(0, 4000));
+    if (exit && S.vpn.phase === 'connected') { S.exit = exit; render(); }
   } catch { /* shown when it works */ }
 }
 

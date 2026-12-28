@@ -107,6 +107,8 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         "core.delay" to ::delay,
         "net.tcping" to ::tcping,
         "net.fetch" to ::fetch,
+        "net.leaks" to { a, r -> val url = a.getString("url"); background(r) { com.best.client.net.Leaks.facts(activity, url) } },
+        "app.vpnSettings" to { _, r -> activity.openVpnSettings(); r.send(true, null) },
         "apps.list" to { _, r -> background(r) { launcherApps() } },
         "pick.scan" to ::scan,
         "pick.photo" to ::photo,
