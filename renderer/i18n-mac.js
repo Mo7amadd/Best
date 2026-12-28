@@ -4,6 +4,7 @@
 
 export const MAC = {
   fa: {
+    rt_kind_app: 'برنامه',
     askProxy_title: 'پروکسی مک روشن شود؟',
     askProxy_body: 'سرور آماده است، ولی مرورگرها و برنامه‌ها هنوز از آن استفاده نمی‌کنند. با روشن شدن پروکسی مک، از همین سرور رد می‌شوند. هر وقت خواستید، از «پروکسی سیستم» در همین صفحه عوضش کنید.',
     proxyHelp_off: 'پروکسی مک خاموش است. فقط برنامه‌هایی که خودتان روی {socks} یا {http} تنظیم کنید از تونل رد می‌شوند.',
@@ -44,6 +45,7 @@ export const MAC = {
     t_screenPermission: 'برای اسکن QR، به Best اجازه‌ی ضبط صفحه بدهید: System Settings › Privacy & Security › Screen Recording (همین صفحه باز شد)، بعد Best را ببندید و دوباره باز کنید.',
   },
   en: {
+    rt_kind_app: 'App',
     askProxy_title: 'Turn on the macOS proxy?',
     askProxy_body: 'The server is ready, but your browser and programs do not use it yet. With the macOS proxy on, they go through this server. You can change it at any time under “System proxy” on this page.',
     proxyHelp_off: 'macOS proxy is off. Only apps you point at {socks} or {http} use the tunnel.',
@@ -84,6 +86,7 @@ export const MAC = {
     t_screenPermission: 'To scan a QR code, allow Best to record the screen: System Settings › Privacy & Security › Screen Recording (the page is open), then quit Best and open it again.',
   },
   ru: {
+    rt_kind_app: 'Приложение',
     askProxy_title: 'Включить прокси macOS?',
     askProxy_body: 'Сервер готов, но браузер и программы пока его не используют. Если включить прокси macOS, они пойдут через этот сервер. Изменить это можно в любой момент в разделе «Системный прокси» на этой странице.',
     proxyHelp_off: 'Прокси macOS выключен. Через туннель идут только приложения, которые вы сами направите на {socks} или {http}.',
@@ -124,6 +127,7 @@ export const MAC = {
     t_screenPermission: 'Чтобы сканировать QR-код, разрешите Best запись экрана: Системные настройки › Конфиденциальность и безопасность › Запись экрана (страница уже открыта), затем закройте Best и откройте снова.',
   },
   zh: {
+    rt_kind_app: '应用',
     askProxy_title: '开启 macOS 代理？',
     askProxy_body: '服务器已就绪，但浏览器和其他程序尚未使用它。开启 macOS 代理后，它们会通过此服务器联网。你可以随时在本页的“系统代理”中更改。',
     proxyHelp_off: 'macOS 代理已关闭。只有你手动指向 {socks} 或 {http} 的应用才会通过隧道。',

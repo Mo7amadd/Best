@@ -259,7 +259,10 @@ function userRules(routing) {
     if (r.process && r.process.length) rule.process = r.process;
     if (r.network) rule.network = r.network;
     if (r.protocol && r.protocol.length) rule.protocol = r.protocol;
-    if (Object.keys(rule).length > 2) rules.push(rule);
+    // A country is its sites or its addresses: two rules, as for "my country".
+    const countries = (r.country || []).map((cc) => xrayCountryRules(cc, routing.geoExt)).filter(Boolean);
+    if (countries.length) rules.push({ ...rule, domain: countries.flatMap((c) => c.domains) }, { ...rule, ip: countries.flatMap((c) => c.ips) });
+    else if (Object.keys(rule).length > 2) rules.push(rule);
   }
   return rules;
 }

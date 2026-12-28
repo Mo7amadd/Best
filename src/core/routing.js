@@ -5,12 +5,14 @@
 //   { activeId, country, domainStrategy, singboxStrategy, profiles: [Profile] }
 //   Profile = { id, name, base: 'global' | 'bypass-local' | 'direct', blockAds, builtin, rules: [Rule] }
 //   Rule    = { id, enabled, remark, outbound: 'proxy'|'direct'|'block',
-//               domain[], ip[], port[], process[], network: ''|'tcp'|'udp'|'tcp,udp', protocol[] }
+//               domain[], ip[], country[], port[], process[], network: ''|'tcp'|'udp'|'tcp,udp', protocol[] }
+//   country: "its sites or its addresses", so it stands instead of domain and ip, never beside them.
 //   All non-empty matchers of one rule must match (AND), exactly like Xray rules.
 //
 // The config builders consume the flattened "effective routing" from effectiveRouting().
 
 const { cleanText, randomId } = require('./util');
+const { xrayCountryRules } = require('./country');
 
 const DOMAIN_ENTRY = /^((geosite|domain|full|regexp|keyword|ext):)?[^\s"'`<>\\]{1,253}$/;
 const IP_ENTRY = /^(geoip:!?[a-z0-9-]{1,40}|[0-9a-fA-F:.]{2,45}(\/\d{1,3})?)$/;
@@ -51,7 +53,11 @@ function sanitizeRule(r) {
     network: ['tcp', 'udp', 'tcp,udp'].includes(network) ? network : '',
     protocol: list(src.protocol, /^[a-z]+$/, 8).filter((p) => PROTOCOLS.includes(p)),
   };
-  const hasMatcher = rule.domain.length || rule.ip.length || rule.port.length || rule.process.length || rule.network || rule.protocol.length;
+  if (Array.isArray(src.country) && src.country.length) {
+    const country = list(src.country, /^[a-z]{2}$/, 20);
+    if (country.length) Object.assign(rule, { country, domain: [], ip: [] });
+  }
+  const hasMatcher = rule.country || rule.domain.length || rule.ip.length || rule.port.length || rule.process.length || rule.network || rule.protocol.length;
   return hasMatcher ? rule : null;
 }
 
@@ -153,7 +159,12 @@ function importRules(text) {
 
 /** Export a profile's rules in the common routing JSON format (also understood by Best's importer). */
 function exportRules(profile) {
-  return profile.rules.map((r) => {
+  // Other programs know no "country": its sites and its addresses are two rules there.
+  const plain = profile.rules.flatMap((r) => {
+    const c = (r.country || []).map((cc) => xrayCountryRules(cc));
+    return c.length ? [{ ...r, domain: c.flatMap((x) => x.domains) }, { ...r, ip: c.flatMap((x) => x.ips) }] : [r];
+  });
+  return plain.map((r) => {
     const o = { remarks: r.remark || undefined, outboundTag: r.outbound, enabled: r.enabled };
     if (r.domain.length) o.domain = r.domain;
     if (r.ip.length) o.ip = r.ip;

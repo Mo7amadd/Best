@@ -43,3 +43,14 @@ test('one rule per site, on top; choosing again changes it, removing leaves the 
   assert.equal(siteRoute([own], yt), '');
   assert.equal(withSiteRule([own], yt, '').length, 1);
 });
+
+test('what is typed for a rule: links, whole endings and addresses, several at once; the rest is given back', async () => {
+  const { placesOf } = await load();
+  assert.deepEqual(placesOf('https://www.youtube.com/watch?v=1 x.com, bbc.co.uk'), { domain: ['domain:youtube.com', 'domain:x.com', 'domain:bbc.co.uk'], ip: [], bad: [] });
+  assert.deepEqual(placesOf('.ir *.google.com مثال.ir geosite:netflix'), { domain: ['domain:ir', 'domain:google.com', 'domain:xn--mgbh0fb.ir', 'geosite:netflix'], ip: [], bad: [] });
+  assert.deepEqual(placesOf('1.2.3.4 10.0.0.0/8 http://[::1]:80/a geoip:de'), { domain: [], ip: ['1.2.3.4', '10.0.0.0/8', '::1', 'geoip:de'], bad: [] });
+  assert.deepEqual(placesOf('123 foo 300.1.1.1 a..b 1.2.3.4/99').bad, ['123', 'foo', '300.1.1.1', 'a..b', '1.2.3.4/99']);
+  const p = placesOf('youtube.com 10.0.0.0/8 .ir');
+  const kept = sanitizeRule({ outbound: 'direct', domain: p.domain, ip: p.ip });
+  assert.deepEqual([kept.domain, kept.ip], [p.domain, p.ip]);
+});

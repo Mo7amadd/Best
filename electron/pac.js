@@ -6,14 +6,9 @@ const http = require('http');
 
 function buildPac(settings, routing) {
   const direct = ['localhost', '*.local', '*.lan'];
-  if (routing.mode === 'bypass-local' && /^[a-z]{2}$/.test(routing.country || '')) direct.push(`*.${routing.country}`);
-  for (const r of routing.rules || []) {
-    if (!r.enabled || r.type !== 'domain' || r.outbound !== 'direct') continue;
-    for (const v of r.values) {
-      if (/^(domain:)?[a-z0-9.-]+$/i.test(v)) direct.push('*.' + v.replace(/^domain:/, ''), v.replace(/^domain:/, ''));
-      else if (/^full:[a-z0-9.-]+$/i.test(v)) direct.push(v.slice(5));
-    }
-  }
+  // The country's own sites skip the core, unless a rule of the user may want one of them elsewhere.
+  const own = (routing.rules || []).some((r) => r.enabled && r.outbound !== 'direct');
+  if (routing.mode === 'bypass-local' && !own && /^[a-z]{2}$/.test(routing.country || '')) direct.push(`*.${routing.country}`);
   const proxy = `PROXY 127.0.0.1:${settings.httpPort}; SOCKS5 127.0.0.1:${settings.socksPort}`;
   return `// Best PAC
 var DIRECT_HOSTS = ${JSON.stringify(direct)};

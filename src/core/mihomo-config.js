@@ -1,5 +1,6 @@
 'use strict';
 const { checkSs2022Key } = require('./util');
+const { xrayCountryRules } = require('./country');
 // mihomo (Clash.Meta) — the optional third core. Best's server model → a mihomo proxy, Best's
 // routing → mihomo rules. Local ports stay on 127.0.0.1; the controller (live traffic and
 // connections) listens on 127.0.0.1 with a random secret.
@@ -124,6 +125,11 @@ function conditions(r) {
 
 /** A Best rule (AND of its matchers, OR inside each) → mihomo rule lines. */
 function ruleLines(r) {
+  if ((r.country || []).length) {
+    // its sites or its addresses: two rules
+    const c = r.country.map((cc) => xrayCountryRules(cc));
+    return [...ruleLines({ ...r, country: [], domain: c.flatMap((x) => x.domains) }), ...ruleLines({ ...r, country: [], ip: c.flatMap((x) => x.ips) })];
+  }
   const groups = conditions(r);
   const target = TARGET[r.outbound];
   if (!groups.length || !target) return [];

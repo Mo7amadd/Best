@@ -38,3 +38,28 @@ export function withSiteRule(rules, target, outbound) {
   const value = target.key === 'domain' ? `domain:${target.site}` : target.site;
   return [{ remark: target.site, ...old, [target.key]: [value], enabled: true, outbound }, ...rest];
 }
+
+const isAddress = (s) => {
+  const [ip, len] = s.split('/');
+  if (len !== undefined && !(/^\d{1,3}$/.test(len) && Number(len) <= (ip.includes(':') ? 128 : 32))) return false;
+  if (!ip.includes(':')) return /^\d+(\.\d+){3}$/.test(ip) && ip.split('.').every((x) => Number(x) < 256);
+  try { return new URL(`http://[${ip}]`).hostname.length > 2; } catch { return false; }
+};
+
+/** What was typed under "Site" (links, names, addresses, several at once) as values of a rule. */
+export function placesOf(text) {
+  const out = { domain: [], ip: [], bad: [] };
+  for (const word of text.split(/[\s,;،؛]+/).filter(Boolean)) {
+    if (/^(domain|full|keyword|regexp|geosite|ext):./i.test(word)) { out.domain.push(word); continue; }
+    if (/^geoip:./i.test(word) || isAddress(word)) { out.ip.push(word); continue; }
+    if (/^[\d.]+\/\d+$/.test(word)) { out.bad.push(word); continue; } // a range that is none, not a link
+    let host = '';
+    try { host = new URL(`http://${word.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^\*?\./, 'x.')}`).hostname.replace(/^\[|\]$/g, ''); } catch { /* not an address */ }
+    if (/^x\.[^.]+$/.test(host) && /^\*?\./.test(word)) host = host.slice(2); // ".ir": a whole ending
+    else host = host.replace(/^(www|x)\.(?=[^.]+\.)/, '').replace(/\.$/, '');
+    if (isAddress(host) && /\d\.\d+\.\d+\.\d|:/.test(word)) out.ip.push(host);
+    else if (/^([a-z0-9_-]+\.)*[a-z][a-z0-9-]+$/.test(host) && word.includes('.')) out.domain.push(`domain:${host}`);
+    else out.bad.push(word);
+  }
+  return out;
+}

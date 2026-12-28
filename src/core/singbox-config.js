@@ -7,7 +7,7 @@ const { checkSs2022Key } = require('./util');
 //  - buildSingBoxTestConfig: per-server HTTP inbounds for latency / speed tests.
 
 const RULESET_BASE = 'https://raw.githubusercontent.com/SagerNet';
-const { singBoxCountryRuleSets } = require('./country');
+const { singBoxCountryRuleSets, xrayCountryRules } = require('./country');
 const { openvpnEndpoint } = require('./ovpn');
 const { programRoutes } = require('./app-rules');
 
@@ -179,31 +179,40 @@ function dohServer(addr) {
   return { type: 'udp', server: addr };
 }
 
+const DOMAIN_KEYS = { full: 'domain', domain: 'domain_suffix', keyword: 'domain_keyword', regexp: 'domain_regex' };
+
+/**
+ * The user's rules → { rules, sets }. sing-box has no geosite: / geoip: names of its own, so those
+ * lists go into the config as rule sets (`sets`), read from the files Xray uses (routing.lookup).
+ */
 function userRouteRules(routing) {
-  const out = [];
+  const rules = []; const sets = new Map();
+  /** One place condition: plain values as `own`, lists as rule sets; null when nothing is left of it. */
+  const place = (values, own) => {
+    const out = {}; const tags = [];
+    for (const v of values) {
+      if (!/^(geosite|geoip|ext):/.test(v)) { own(out, v); continue; }
+      if (!sets.has(v)) {
+        const l = routing.lookup ? routing.lookup(v.replace('geoip:!', 'geoip:')) : null;
+        // "geoip:!de" = an address outside of it; without the first half a name would match as well.
+        const rule = !l ? {} : Array.isArray(l) ? (v.startsWith('geoip:!') ? { type: 'logical', mode: 'and', rules: [{ ip_cidr: ['0.0.0.0/0', '::/0'] }, { ip_cidr: l, invert: true }] } : { ip_cidr: l })
+          : Object.fromEntries(Object.entries(DOMAIN_KEYS).filter(([k]) => l[k].length).map(([k, name]) => [name, l[k]]));
+        sets.set(v, Object.keys(rule).length ? { type: 'inline', tag: `list-${sets.size}`, rules: [rule] } : null);
+      }
+      if (sets.get(v)) tags.push(sets.get(v).tag);
+    }
+    if (tags.length) out.rule_set = tags;
+    return Object.keys(out).length ? out : null;
+  };
+  const sites = (values) => place(values, (out, v) => {
+    const [, kind, value] = /^(?:(full|domain|keyword|regexp):)?(.*)$/.exec(v);
+    const key = DOMAIN_KEYS[kind || 'domain'];
+    (out[key] ||= []).push(value);
+  });
+  const addresses = (values) => place(values, (out, v) => { (out.ip_cidr ||= []).push(v); });
   for (const r of routing.rules || []) {
     if (!r.enabled) continue;
     const rule = {};
-    // geosite:/geoip: lists are Xray data files; sing-box rules use plain domains / CIDRs only.
-    const domains = (r.domain || []).filter((v) => !/^(geosite|ext):/.test(v));
-    const ips = (r.ip || []).filter((v) => !v.startsWith('geoip:'));
-    if ((r.domain || []).length && !domains.length) continue;
-    if ((r.ip || []).length && !ips.length) continue;
-    if (domains.length) {
-      const suffix = []; const full = []; const keyword = []; const regex = [];
-      for (const v of domains) {
-        if (v.startsWith('full:')) full.push(v.slice(5));
-        else if (v.startsWith('keyword:')) keyword.push(v.slice(8));
-        else if (v.startsWith('regexp:')) regex.push(v.slice(7));
-        else if (v.startsWith('domain:')) suffix.push(v.slice(7));
-        else suffix.push(v);
-      }
-      if (suffix.length) rule.domain_suffix = suffix;
-      if (full.length) rule.domain = full;
-      if (keyword.length) rule.domain_keyword = keyword;
-      if (regex.length) rule.domain_regex = regex;
-    }
-    if (ips.length) rule.ip_cidr = ips;
     if ((r.port || []).length) {
       const ports = []; const ranges = [];
       for (const v of r.port) { if (v.includes('-')) ranges.push(v.replace('-', ':')); else ports.push(Number(v)); }
@@ -213,12 +222,22 @@ function userRouteRules(routing) {
     if ((r.process || []).length) rule.process_name = r.process;
     if (r.network) rule.network = r.network.split(',');
     if ((r.protocol || []).length) rule.protocol = r.protocol;
-    if (!Object.keys(rule).length) continue;
-    if (r.outbound === 'block') rule.action = 'reject';
-    else rule.outbound = r.outbound;
-    out.push(rule);
+    const target = r.outbound === 'block' ? { action: 'reject' } : { outbound: r.outbound };
+    const country = (r.country || []).map((cc) => xrayCountryRules(cc, routing.geoExt)).filter(Boolean);
+    if (country.length) {
+      // its sites or its addresses: two rules
+      for (const p of [sites(country.flatMap((c) => c.domains)), addresses(country.flatMap((c) => c.ips))]) if (p) rules.push({ ...p, ...rule, ...target });
+      continue;
+    }
+    const places = [];
+    if ((r.domain || []).length) places.push(sites(r.domain));
+    if ((r.ip || []).length) places.push(addresses(r.ip));
+    if (places.includes(null)) continue; // a list that is not there matches nothing
+    // Beside each other in one rule, names and addresses would mean "or"; both must match.
+    if (places.length === 2) rules.push({ type: 'logical', mode: 'and', rules: [places[0], { ...places[1], ...rule }], ...target });
+    else if (places.length || Object.keys(rule).length) rules.push({ ...places[0], ...rule, ...target });
   }
-  return out;
+  return { rules, sets: [...sets.values()].filter(Boolean) };
 }
 
 /** sing-box as the proxy core with local SOCKS + HTTP inbounds (mirrors the Xray inbounds). */
@@ -233,6 +252,7 @@ function buildSingBoxConfig(server, settings, routing, { clashApi = null } = {})
     ] : []),
   ];
   const endpoint = singBoxEndpoint(server);
+  const own = userRouteRules(routing);
   const local = routing.mode === 'bypass-local' ? singBoxCountryRuleSets(routing.country) : null;
   // The direct resolver from Settings (as Xray uses it); "localhost" = this computer's own DNS.
   // "local" stays the system resolver: it also finds the names of the servers and of DoH resolvers.
@@ -267,14 +287,14 @@ function buildSingBoxConfig(server, settings, routing, { clashApi = null } = {})
         // With LAN sharing on, other devices must not reach services that only listen on this computer.
         // Names are resolved first for LAN traffic, so a name pointing at 127.0.0.1 is caught too.
         ...(settings.allowLan ? [{ inbound: ['socks-lan', 'http-lan'], action: 'resolve' }, { inbound: ['socks-lan', 'http-lan'], ip_cidr: ['127.0.0.0/8', '::1/128', '0.0.0.0/32', '::/128'], action: 'reject' }, { inbound: ['socks-lan', 'http-lan'], domain: ['localhost'], action: 'reject' }] : []),
-        ...userRouteRules(routing),
+        ...own.rules,
         ...(routing.blockAds ? [{ rule_set: ['geosite-category-ads-all'], action: 'reject' }] : []),
-        { ip_is_private: true, outbound: 'direct' },
+        { domain: ['localhost'], ip_is_private: true, outbound: 'direct' }, // one or the other
         ...(local
           ? [{ domain_suffix: [local.suffix], outbound: 'direct' }, { rule_set: local.sets.map((s) => s.tag), outbound: 'direct' }]
           : []),
       ],
-      rule_set: ruleSets(routing),
+      rule_set: [...ruleSets(routing), ...own.sets],
       final: routing.mode === 'direct' ? 'direct' : 'proxy',
       auto_detect_interface: true,
       default_domain_resolver: 'local',

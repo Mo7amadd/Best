@@ -967,6 +967,27 @@ try {
     await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
   });
 
+  await check('routing: a typed link becomes a rule of its site; the check of an address marks the line that decides', async () => {
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][2].click()`); await wait(300);
+    const type = (sel, text) => ev(`(() => { const i = document.querySelector('${sel}'); i.focus(); i.value = '${text}'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await ev(`document.querySelector('.page-head .btn.primary').click()`); await wait(300);
+    await type('.drawer .rt-part input', 'https://www.example.org/a 10.9.0.0/16');
+    await ev(`document.querySelectorAll('.drawer .rt-out')[2].click()`); await wait(100);
+    await ev(`document.querySelector('.drawer .btn.primary').click()`); await wait(600);
+    const rules = await ev(`best.getState().then((s) => s.routing.profiles.find((p) => p.id === s.routing.activeId).rules.map((r) => [r.outbound, ...r.domain, ...r.ip].join(' ')).join(', '))`);
+    assert(rules === 'block domain:example.org, block 10.9.0.0/16', rules);
+    const ask = async (text) => { await type('.rt-check input', text); await wait(600); return ev(`(document.querySelector('.rt-line.hit b') || {}).textContent + ' ' + document.querySelector('.rt-answer .rt-route').className.split('-').pop()`); };
+    assert((await ask('shop.example.org')) === 'example.org block', await ask('shop.example.org'));
+    assert(/proxy$/.test(await ask('example.net')), await ask('example.net'));
+    // The rules change: the answer follows by itself.
+    await ask('shop.example.org');
+    await ev(`best.getState().then((s) => best.setRouting({ profiles: s.routing.profiles.map((p) => ({ ...p, rules: [] })) }))`); await wait(600);
+    assert(/proxy$/.test(await ev(`document.querySelector('.rt-answer .rt-route').className`)), 'the old answer stayed');
+    await type('.rt-check input', ''); await wait(500);
+    assert(!(await ev(`Boolean(document.querySelector('.rt-line.hit'))`)), 'a line stayed marked');
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
+  });
+
   await check('updates page: one sentence on top, a row only for what needs something; lists renew themselves; the rest is behind the names', async () => {
     const n = await ev(`[...document.querySelectorAll('aside .nav .nav-btn')].findIndex((b) => /به‌روزرسانی/.test(b.textContent))`);
     await ev(`[...document.querySelectorAll('aside .nav .nav-btn')][${n}].click()`); await wait(300);
@@ -1175,15 +1196,14 @@ try {
     assert(!(await ev(`Boolean(document.querySelector('.overlay, .drawer'))`)), 'editor did not close');
   });
 
-  await check('routing rule: open programs are ticked in a list, their names and the rule name are filled in', async () => {
+  await check('routing rule: a program is picked from the list; its files and the rule name are filled in', async () => {
     const appears = async (q) => { for (let i = 0; i < 100 && !(await ev(`Boolean(document.querySelector('${q}'))`)); i++) await wait(100); assert(await ev(`Boolean(document.querySelector('${q}'))`), `${q} is missing`); };
     await ev(`[...document.querySelectorAll('aside .nav-btn')][2].click()`); await wait(400);
-    await ev(`(() => { const b = [...document.querySelectorAll('.page .btn.sm.primary')]; b.at(-1).click(); })()`);
-    await appears('.drawer .link-btn');
-    await ev(`document.querySelector('.drawer .link-btn').click()`);
-    await appears('.modal .grp-row input');
-    const names = await ev(`(() => { const r = document.querySelector('.modal .grp-row'); r.click(); return [r.querySelector('.prog-name').textContent, r.querySelector('.prog-files').textContent]; })()`);
-    await ev(`document.querySelector('.modal-actions .btn.primary').click()`); await wait(200);
+    await ev(`document.querySelector('.page-head .btn.primary').click()`);
+    await appears('.drawer .seg-btn');
+    await ev(`document.querySelectorAll('.drawer .seg-btn')[1].click()`);
+    await appears('.drawer .rt-app img');
+    const names = await ev(`(() => { const r = document.querySelector('.drawer .rt-app'); r.click(); return r.title.split('\\n'); })()`); await wait(200);
     await ev(`document.querySelector('.drawer .btn.primary').click()`); await wait(600);
     const saved = await ev(`best.getState().then((s) => s.routing.profiles.flatMap((p) => p.rules).at(-1))`);
     assert(saved && saved.remark === names[0] && saved.process.join(', ') === names[1], `${JSON.stringify(names)} → ${JSON.stringify(saved)}`);

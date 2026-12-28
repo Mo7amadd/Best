@@ -66,6 +66,7 @@ for (const l of links) {
 }
 
 const { effectiveRouting } = require('../src/core/routing');
+const { geoLookup } = require('../electron/geo-lists');
 const R = (x) => effectiveRouting(sanitizeRouting(x));
 const custom = { profiles: [{ id: 'p-x', name: 'x', base: 'direct', rules: [
   { outbound: 'proxy', domain: ['example.org', 'full:a.com', 'geosite:google'] },
@@ -82,6 +83,11 @@ const routings = [
   R({ country: 'cn', activeId: 'p-global' }),
   R({ country: 'br', activeId: 'p-direct' }),
   R(custom),
+  { ...R({ profiles: [{ id: 'p-y', name: 'y', base: 'global', rules: [
+    { outbound: 'direct', country: ['de', 'cn'] },
+    { outbound: 'block', domain: ['geosite:netflix', 'domain:a.com'], ip: ['geoip:fr'], port: ['443'], process: ['a.exe'] },
+    { outbound: 'direct', ip: ['geoip:!de', '1.1.1.1'] },
+  ] }], activeId: 'p-y' }), lookup: geoLookup(path.dirname(XRAY)) },
 ];
 const settingsVariants = [DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, fragment: true, mux: true, allowLan: true, lanUser: 'u', lanPass: 'p' }];
 

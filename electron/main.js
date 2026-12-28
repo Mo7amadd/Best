@@ -33,7 +33,7 @@ const { applySystemProxy } = require('./sysproxy');
 const { PacServer } = require('./pac');
 const { measureAll, pingAll } = require('./testrun');
 const { ownAddresses } = require('./tester');
-const { Updater, COMPONENTS, extInstalled, mihomoInstalled, mihomoUserOnly, setElevated, cleanupOldCores, protectedInstall, allCoreExes } = require('./updater');
+const { Updater, COMPONENTS, extInstalled, geoDir, mihomoInstalled, mihomoUserOnly, setElevated, cleanupOldCores, protectedInstall, allCoreExes } = require('./updater');
 const trayI18n = require('./tray-i18n');
 const { normalizeServer, toLink, serverKey, sameConnection, transportLabel, customInboundPorts, parseLink } = require('../src/core/links');
 const { parseContent, parseUserInfo, splitInfoNodes, updateOutcome } = require('../src/core/subscription');
@@ -43,7 +43,9 @@ const { besideFile, withLogin } = require('./ovpn');
 const { parseLinkUrl, linkFromArgs } = require('./deeplink');
 const { serverHasIpv6 } = require('./ipv6probe');
 const { leakTest, readAddress } = require('./leaktest');
-const { listPrograms, programAt } = require('./programs');
+const { listPrograms, programAt, partsOf } = require('./programs');
+const { geoLookup } = require('./geo-lists');
+const { targetOf, checkRoute } = require('../src/core/route-check');
 const { sanitizeSettings, sanitizeRouting, DEFAULT_ROUTING, DEFAULT_SETTINGS } = require('../src/core/settings');
 const { effectiveRouting, importRules, exportRules, profileFromPanelRouting } = require('../src/core/routing');
 const { needsSingBox, isUnencrypted, isInsecure, hysteriaNeedsXray } = require('../src/core/xray-config');
@@ -288,7 +290,7 @@ function decryptBackup(box, password) {
 }
 /** Active routing profile for the cores, plus which optional country rule files are installed. */
 function effRouting() {
-  return { ...effectiveRouting(routing), geoExt: { ir: extInstalled('geoIr'), ru: extInstalled('geoRu'), cn: extInstalled('geoCn') } };
+  return { ...effectiveRouting(routing), geoExt: { ir: extInstalled('geoIr'), ru: extInstalled('geoRu'), cn: extInstalled('geoCn') }, lookup: geoLookup(geoDir()) };
 }
 function saveRouting() { writeJson('routing.json', routing); }
 
@@ -1845,12 +1847,26 @@ function registerIpc() {
   handle('core:versions', () => cores.versions());
 
   handle('proxy:set', (mode) => ipcActions.setProxyMode(mode));
-  // The programs open now, to tick for a rule: read only when asked.
-  const forPage = async ({ name, files, path: file, window }) => {
+  // The programs of this computer, to tick for a rule: read only when asked.
+  const programFiles = new Map();
+  const forPage = async ({ name, files, path: file, window, known = true }) => {
     const image = file ? await app.getFileIcon(file, { size: 'normal' }).catch(() => null) : null;
-    return { name: cleanText(name, 120), files: files.map((f) => cleanText(f, 128)), window, icon: image && !image.isEmpty() ? image.toDataURL() : '' };
+    return { name: cleanText(name, 120), files: files.map((f) => cleanText(f, 128)), window, known, icon: image && !image.isEmpty() ? image.toDataURL() : '' };
   };
-  handle('routing:programs', async () => Promise.all((await listPrograms([process.execPath, ...allCoreExes()])).slice(0, 200).map(forPage)));
+  handle('routing:programs', async () => {
+    const list = (await listPrograms([process.execPath, ...allCoreExes()], (f) => shell.readShortcutLink(f))).slice(0, 400);
+    for (const p of list) if (!p.window && p.known && p.path) programFiles.set(p.files[0].toLowerCase(), p.path);
+    return Promise.all(list.map(forPage));
+  });
+  // The other files of a program from that list which is not open.
+  handle('routing:programParts', (file) => { const p = programFiles.get(String(file).toLowerCase()); return p && !IS_MAC ? partsOf(p) : []; });
+  // Where an address goes by the rules of one profile (the one on the page, not always the one in use).
+  handle('routing:check', (text, profileId) => {
+    const target = targetOf(cleanText(text, 2000));
+    if (!target) return null;
+    const id = routing.profiles.some((p) => p.id === profileId) ? profileId : routing.activeId;
+    return checkRoute(target, { ...effRouting(), ...effectiveRouting({ ...routing, activeId: id }) }, geoLookup(geoDir()));
+  });
   handle('routing:pickProgram', async () => {
     const r = await dialog.showOpenDialog(mainWin, IS_MAC ? { defaultPath: '/Applications', properties: ['openFile'], filters: [{ name: 'App', extensions: ['app'] }] } : { properties: ['openFile'], filters: [{ name: 'App', extensions: ['exe'] }] });
     return r.canceled || !r.filePaths[0] ? null : forPage(programAt(r.filePaths[0]));

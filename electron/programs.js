@@ -1,7 +1,8 @@
 'use strict';
-// The programs open now, to be ticked for a routing rule. A program often connects through a helper
+// The programs of this computer (open now, or in the Start menu), to be ticked for a routing rule. A program often connects through a helper
 // of its own (Steam: steamwebhelper.exe), so each one comes with the file names of all its parts.
-// Asked only when the list is opened; nothing is watched or kept.
+// Asked only when the list is opened; nothing is watched or kept. `known`: one the user started or
+// installed; the others only run in the background and are found by searching.
 
 const { execFile } = require('child_process');
 const fs = require('fs');
@@ -71,10 +72,69 @@ function macPrograms(paths, { skip = [] } = {}) {
   return merged([...apps.values()]);
 }
 
-async function listPrograms(skip) {
-  if (IS_MAC) return macPrograms(parsePs(await run('/bin/ps', ['-axo', 'pid=,comm='])).map((x) => x.path), { skip });
+/**
+ * Start menu shortcuts [{ name, target, args }] added to the open programs. The name of a shortcut is
+ * the one the user knows. Left out: Windows' own tools, uninstallers, and what is not a program.
+ */
+function withInstalled(open, links, { windir = 'C:\\Windows', skip = [] } = {}) {
+  const w = path.win32;
+  const out = open.map((p) => ({ ...p, known: p.window }));
+  for (const { name, target, args = '' } of links) {
+    if (!/\.exe$/i.test(target) || target.toLowerCase().startsWith(`${windir.toLowerCase()}\\`) || skip.some((s) => same(s, target))) continue;
+    if (/^unins|uninstall|^setup\.exe$/i.test(w.basename(target)) || /uninstall|^remove /i.test(name)) continue;
+    // Some programs are started by their updater: Update.exe --processStart Discord.exe
+    const started = /--processStart[ =]"?([^"\s\\/]+\.exe)/i.exec(args);
+    const file = started ? started[1] : w.basename(target);
+    const had = out.find((p) => p.files.some((f) => same(f, file)));
+    if (!had) out.push({ name, files: [file], path: target, window: false, known: true });
+    else Object.assign(had, { known: true }, !had.named && same(had.files[0], file) ? { name, named: true } : {});
+  }
+  return sortList(out.map(({ named, ...p }) => p));
+}
+
+function filesUnder(dir, depth, wanted, out = [], left = { n: 4000 }) {
+  let list = [];
+  try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of list) {
+    if (left.n-- <= 0) break;
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) { if (depth) filesUnder(p, depth - 1, wanted, out, left); } else if (wanted.test(e.name)) out.push(p);
+  }
+  return out;
+}
+
+/** `read(file)` → { target, args } of a shortcut (Electron's shell.readShortcutLink). */
+function startMenu(read) {
+  const roots = [process.env.ProgramData, process.env.APPDATA].filter(Boolean).map((d) => path.join(d, 'Microsoft', 'Windows', 'Start Menu', 'Programs'));
+  return roots.flatMap((d) => filesUnder(d, 4, /\.lnk$/i)).flatMap((file) => {
+    try { const { target, args } = read(file); return [{ name: path.basename(file, path.extname(file)), target, args }]; } catch { return []; }
+  });
+}
+
+/**
+ * A program that is not open shows no helpers: the ones beside it, named after it, are added
+ * (steam.exe: bin\\cef\\…\\steamwebhelper.exe).
+ */
+function partsOf(file) {
+  const stem = path.basename(file).replace(/\.exe$/i, '');
+  const dir = path.dirname(file);
+  // Not in a folder many programs share.
+  if (stem.length < 4 || path.dirname(dir) === dir || /^(program files.*|programs|desktop|downloads|local|roaming|temp)$/i.test(path.basename(dir))) return [path.basename(file)];
+  const found = filesUnder(dir, 4, new RegExp(`^${stem.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}[^\\\\]*\\.exe$`, 'i')).map((f) => path.basename(f));
+  return [...new Map([path.basename(file), ...found].map((f) => [f.toLowerCase(), f])).values()].slice(0, 20);
+}
+
+const macInstalled = () => ['/Applications', path.join(process.env.HOME || '/', 'Applications')].flatMap((d) => { try { return fs.readdirSync(d).filter((f) => f.endsWith('.app')).map((f) => path.join(d, f)); } catch { return []; } });
+
+async function listPrograms(skip, readShortcut) {
+  if (IS_MAC) {
+    const open = macPrograms(parsePs(await run('/bin/ps', ['-axo', 'pid=,comm='])).map((x) => x.path), { skip });
+    const more = macInstalled().filter((app) => !open.some((p) => p.path === app) && !skip.some((s) => s.startsWith(`${app}/`))).map((app) => programAt(app)).filter((p) => p.files.length);
+    return sortList([...open, ...more].map((p) => ({ ...p, known: true })));
+  }
   const rows = JSON.parse((await run(PS, ['-NoProfile', '-NonInteractive', '-Command', SCRIPT])).replace(/^\ufeff/, '') || '[]');
-  return windowsPrograms([].concat(rows), { windir: process.env.SystemRoot, skip });
+  const windir = process.env.SystemRoot;
+  return withInstalled(windowsPrograms([].concat(rows), { windir, skip }), startMenu(readShortcut), { windir, skip });
 }
 
 /** A program chosen as a file (not open now): on macOS with the helpers inside the app. */
@@ -92,4 +152,4 @@ function programAt(file) {
   return { name: path.basename(file, '.app'), files: [...new Set(files)].slice(0, 40), path: file, window: false };
 }
 
-module.exports = { listPrograms, programAt, windowsPrograms, macPrograms };
+module.exports = { listPrograms, programAt, partsOf, windowsPrograms, macPrograms, withInstalled };

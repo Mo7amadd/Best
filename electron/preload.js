@@ -76,6 +76,8 @@ contextBridge.exposeInMainWorld('best', {
   importBackup: invoke('sys:importBackup'),
   listPrograms: invoke('routing:programs'),
   pickProgram: invoke('routing:pickProgram'),
+  programParts: invoke('routing:programParts'),
+  checkRoute: invoke('routing:check'),
   importRules: invoke('routing:import'),
   exportRules: invoke('routing:export'),
   checkUpdates: invoke('upd:check'),

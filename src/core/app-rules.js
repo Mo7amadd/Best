@@ -15,11 +15,17 @@ const MAX_GROUPS = 100;
 const tagOf = (i) => `app-${i}`;
 const MIHOMO_PROCESS = /PROCESS-NAME,([^,()]+)/g;
 
+/** sing-box: the part of an "all of these" rule that names programs. */
+const partWith = (r, key) => (r && r.type === 'logical' && r.mode === 'and' ? r.rules.find((x) => x[key]) : null);
+
 function namesOfRules(config, core) {
   if (core === 'mihomo') return (config.rules || []).map((line) => [...line.matchAll(MIHOMO_PROCESS)].map((m) => m[1]));
   const list = core === 'xray' ? (config.routing || {}).rules : (config.route || {}).rules;
   const key = core === 'xray' ? 'process' : 'process_name';
-  return (list || []).map((r) => (r && r[key] ? [].concat(r[key]).filter((n) => typeof n === 'string' && PLAIN_NAME.test(n)) : []));
+  return (list || []).map((r) => {
+    const names = r && (r[key] || (partWith(r, key) || {})[key]);
+    return names ? [].concat(names).filter((n) => typeof n === 'string' && PLAIN_NAME.test(n)) : [];
+  });
 }
 
 /** Programs that stand in exactly the same rules share one port, so usually one port per rule. */
@@ -40,6 +46,8 @@ function splitPrograms(config, core) {
 /** After each rule that names programs, the same rule for what arrives at those programs' ports. */
 function doubled(rules, key, inboundKey, tagsFor) {
   return rules.flatMap((r) => {
+    const part = partWith(r, key);
+    if (part) return doubled([part], key, inboundKey, tagsFor).map((p) => ({ ...r, rules: r.rules.map((x) => (x === part ? p : x)) }));
     const tags = r && r[key] && !r[inboundKey] ? tagsFor([].concat(r[key])) : [];
     if (!tags.length) return [r];
     const { [key]: _, ...rest } = r;
