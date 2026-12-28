@@ -337,17 +337,6 @@ html[dir="rtl"] .logstrip-head { padding: 5px 16px 5px 8px; }
 .logs-box { flex: 1 1 auto; min-height: 300px; overflow: auto; padding: 12px 16px; background: var(--sidebar); border: 1px solid var(--border-soft); border-radius: 14px; }
 
 /* ----------------------------------------------------------------- subscriptions / routing */
-.sub-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
-.sub-card { display: flex; flex-direction: column; gap: 12px; padding: 18px; }
-.sub-top { display: flex; align-items: flex-start; gap: 12px; }
-.sub-top .names { flex: 1 1 auto; min-width: 0; }
-.sub-top h3 { margin: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sub-url { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; text-align: start; }
-.sub-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; font-size: 12px; color: var(--text-4); }
-.sub-card > .usage-bar { width: 100%; }
-.sub-meta b { display: block; color: var(--text-2); font-weight: 500; font-size: 13px; }
-.sub-err { font-size: 12px; color: var(--bad); }
-.sub-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .mode-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); text-align: start; color: var(--text); }
 .mode-card:hover { border-color: var(--border-strong); }
@@ -700,16 +689,11 @@ html[dir="rtl"] .upd-banner { padding: 10px 16px 10px 10px; }
 /* Let the blur bleed past the cell edge instead of being cut off on the left. */
 .trow > .cell-addr:has(.blurred), .conn-tags .chip:has(.blurred), .cell-addr:has(.blurred) { overflow: visible; }
 .blurred { padding-inline: 1px; vertical-align: baseline; } /* "middle" made the line taller than with the real address */
-/* Subscription cards: wide enough for all four buttons on one row, also on big monitors. */
-.sub-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); }
-.sub-actions { flex-wrap: nowrap; }
-.sub-actions .btn { flex: 0 0 auto; }
 /* Usage bar: a little bigger, and shown for unlimited subscriptions too (striped, "∞"). */
 .usage-bar { width: 130px; height: 8px; border-radius: 4px; }
 .usage-bar.unlimited span { width: 100%; opacity: .45; background: repeating-linear-gradient(135deg, var(--accent) 0 6px, transparent 6px 10px); }
 .search input { width: 190px; }
 .sub-notices { display: flex; flex-direction: column; gap: 6px; margin: 0 16px 8px; }
-.sub-card .sub-notices { margin: 0; }
 
 /* Searchable lists */
 .menu-search-wrap { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 4px; padding: 6px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
@@ -869,32 +853,13 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .conn-stats .stats-slot { display: inline-grid; }
 .conn-stats .stats-slot > * { grid-area: 1 / 1; }
 .conn-stats .stats-room { visibility: hidden; }
-/* Subscription cards: side by side whenever two fit (never one under the other with room to
-   spare), and narrower on wide windows (more, smaller columns instead of two wide cards). */
-.sub-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); }
-/* Subscription card buttons stay on one row: when the card is too narrow for every label, the
-   panel's support / web page buttons show only their icon, then Servers and Edit as well
-   (Update and Delete always keep their words). */
-.sub-card { container-type: inline-size; }
-.sub-actions { flex-wrap: nowrap; }
-@container (max-width: 600px) { .sub-actions .shrink-1 > span { display: none; } }
-@container (max-width: 470px) { .sub-actions .shrink-2 > span { display: none; } }
 
 /* Drag and drop (renderer/drag.js): the dragged item fades, a line shows where it will go. */
-.sub-card.dragging { opacity: .45; }
-.sub-card[draggable="true"] { cursor: grab; }
-.sub-card[draggable="true"] :is(button, input, a, [role="switch"]) { cursor: pointer; }
-.sub-card { position: relative; }
 .tab[draggable="true"] { position: relative; }
 .tab.dragging { opacity: .45; }
 .tab.drop-before::after, .tab.drop-after::after { content: ''; position: absolute; inset-block: 4px; width: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; }
 .tab.drop-before::after { inset-inline-start: -4px; }
 .tab.drop-after::after { inset-inline-end: -4px; }
-.sub-card.drop-before::after, .sub-card.drop-after::after { content: ''; position: absolute; border-radius: 2px; background: var(--accent); pointer-events: none; }
-.sub-card.drop-before:not(.drop-x)::after { inset-inline: 10px; top: -9px; height: 3px; }
-.sub-card.drop-after:not(.drop-x)::after { inset-inline: 10px; bottom: -9px; height: 3px; }
-.sub-card.drop-before.drop-x::after { inset-block: 10px; inset-inline-start: -9px; width: 3px; }
-.sub-card.drop-after.drop-x::after { inset-block: 10px; inset-inline-end: -9px; width: 3px; }
 /* Usage (Connections page): totals, a chart by hour, day or month, servers */
 .page-title { display: flex; align-items: center; gap: 14px; }
 .us-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
@@ -987,3 +952,19 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .rt-out { display: grid; grid-template-columns: 18px 1fr; gap: 2px 9px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--sunken); color: var(--text); text-align: start; }
 .rt-out .icon { color: var(--tone); grid-row: 1; } .rt-out b { font-size: 13.5px; } .rt-out span { grid-column: 1 / 3; font-size: 12px; color: var(--text-4); }
 .rt-out[aria-pressed="true"] { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 10%, transparent); }
+
+/* Subscriptions page: one line per subscription */
+.sb-list { flex: none; padding: 4px 16px; container-type: inline-size; }
+.sb-row { position: relative; padding: 12px 0; border-top: 1px solid var(--border-soft); } .sb-row:first-child { border-top: 0; }
+.sb-row[draggable="true"] { cursor: grab; } .sb-row.dragging { opacity: .45; }
+.sb-row.drop-before { box-shadow: inset 0 2px 0 var(--accent); } .sb-row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.sb-main { display: grid; grid-template-columns: 34px minmax(130px, 1.1fr) minmax(180px, 1.2fr) 118px 140px auto; align-items: center; gap: 14px 18px; min-height: 44px; }
+.sb-row.off :is(.rt-tile, .rt-txt, .sb-pair) { opacity: .5; }
+.sb-under { display: flex; gap: 8px; } .sb-count { flex: none; padding: 0; border: 0; background: none; font-size: 12.5px; color: var(--text-2); } .sb-count:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; } .sb-host { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sb-pair { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.sb-pair b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sb-pair > span:not(.usage-bar), .sb-use-top > span { font-size: 12px; color: var(--text-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-letter { font-size: 14px; font-weight: 600; color: var(--text-2); } .sb-pair.none b { font-weight: 400; color: var(--text-4); }
+.sb-use { gap: 7px; } .sb-use-top b { flex: none; } .sb-use-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .sb-use .usage-bar { width: 100%; height: 6px; }
+.sb-note { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; margin-inline-start: 52px; font-size: 12.5px; } .sb-note.bad { color: var(--bad); }
+.sb-row .sub-notices { margin: 8px 0 0; margin-inline-start: 52px; }
+@container (max-width: 860px) { .sb-main { grid-template-columns: 34px minmax(0, 1fr) 128px 140px; row-gap: 10px; } .sb-main .rt-txt { grid-column: 2; } .sb-main .rt-end { grid-column: 3 / 5; grid-row: 1; justify-content: flex-end; } .sb-use { grid-column: 2; grid-row: 2; } .sb-end { grid-column: 3; grid-row: 2; } .sb-last { grid-column: 4; grid-row: 2; } }

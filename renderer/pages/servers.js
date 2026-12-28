@@ -764,8 +764,8 @@ export function subNotices(sub) {
   if (!sub.notice && !sub.announce && !plain) return null;
   return h('div', { class: 'sub-notices' },
     plain ? h('div', { class: 'note warn' }, icon('alert', 16), h('span', null, t('sub_httpWarn'))) : null,
-    sub.notice ? h('div', { class: 'note warn' }, icon('alert', 16), h('span', null, `${t('sub_blocked')} ${sub.notice}`)) : null,
-    sub.announce ? h('div', { class: 'note' }, icon('info', 16), h('span', null, sub.announce)) : null);
+    sub.notice ? h('div', { class: 'note warn' }, icon('alert', 16), h('span', null, `${t('sub_blocked')} `, h('bdi', null, sub.notice))) : null,
+    sub.announce ? h('div', { class: 'note' }, icon('info', 16), h('span', null, h('bdi', null, sub.announce))) : null);
 }
 
 function tableKeys(e, list) {

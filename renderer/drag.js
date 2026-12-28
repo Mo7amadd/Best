@@ -1,4 +1,4 @@
-// Reordering by drag and drop (subscription cards, routing rules): the item goes before or after
+// Reordering by drag and drop (subscriptions and their tabs, routing rules): the item goes before or after
 // the one it is dropped on, by the half of it under the pointer (the first half in the reading
 // direction: left in English, right in Persian; top for a vertical list). Only items of the same
 // list (`group`) take each other.
@@ -7,20 +7,13 @@ let dragging = null; // { group, id }
 let pressedOn = null; // where the mouse went down: a drag from a control is not a reorder
 
 function clear() {
-  document.querySelectorAll('.drop-before, .drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after', 'drop-x'));
-}
-
-/** 'grid': cards side by side go left / right, one under the other (a narrow window) up / down. */
-function axisOf(el, axis) {
-  if (axis !== 'grid') return axis;
-  const parent = el.parentElement;
-  return parent && el.offsetWidth > parent.clientWidth * 0.66 ? 'y' : 'x';
+  document.querySelectorAll('.drop-before, .drop-after').forEach((x) => x.classList.remove('drop-before', 'drop-after'));
 }
 
 /** Is the pointer in the second half of `el` (so the item goes after it)? */
 function afterHalf(e, el, axis) {
   const b = el.getBoundingClientRect();
-  if (axisOf(el, axis) === 'y') return e.clientY > b.top + b.height / 2;
+  if (axis === 'y') return e.clientY > b.top + b.height / 2;
   const rtl = getComputedStyle(el).direction === 'rtl';
   const pastMiddle = e.clientX > b.left + b.width / 2;
   return rtl ? !pastMiddle : pastMiddle;
@@ -28,7 +21,7 @@ function afterHalf(e, el, axis) {
 
 /**
  * Props for h() that make an element draggable within `group`. `onMove(fromId, toId, after)` is
- * called on a drop on another item of the same group. `axis`: 'y' for a list, 'x' for cards in rows.
+ * called on a drop on another item of the same group. `axis`: 'y' for a list, 'x' for tabs in a row.
  */
 export function sortable({ group, id, axis = 'y', onMove }) {
   return {
@@ -54,7 +47,6 @@ export function sortable({ group, id, axis = 'y', onMove }) {
       const after = afterHalf(e, e.currentTarget, axis);
       e.currentTarget.classList.toggle('drop-after', after);
       e.currentTarget.classList.toggle('drop-before', !after);
-      e.currentTarget.classList.toggle('drop-x', axisOf(e.currentTarget, axis) === 'x');
     },
     onDragleave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('drop-before', 'drop-after'); },
     onDrop: (e) => {

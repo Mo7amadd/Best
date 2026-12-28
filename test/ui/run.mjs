@@ -988,6 +988,26 @@ try {
     await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
   });
 
+  await check('subscriptions: one row each with what is left, its end and its last update; the order changes by dragging', async () => {
+    await ev(`(async () => {
+      const m = await import(new URL('app.js', document.baseURI).href); const now = Date.now(); window.__subs = m.S.subs; window.__servers = m.S.servers;
+      const sub = (id, x) => ({ id, name: id, url: 'https://' + id + '.example/s', enabled: true, lastUpdate: now - 2 * 36e5, autoUpdateHours: 0, info: null, ...x });
+      m.S.servers = [{ id: 'q1', subId: 'nova', remark: 'q', protocol: 'vless', address: 'a.example', port: 443 }];
+      m.S.subs = [sub('nova', { info: { upload: 0, download: 90 * 2 ** 30, total: 100 * 2 ** 30, expire: Math.round(now / 1000) + 5 * 86400 } }), sub('free', { info: { upload: 0, download: 2 ** 30, total: 0, expire: 0 } }), sub('broken', { error: 'HTTP 403', lastUpdate: 0 })];
+      [...document.querySelectorAll('aside .nav-btn')][1].click(); m.render(); })()`); await wait(400);
+    const rows = await ev(`[...document.querySelectorAll('.sb-row')].map((r) => ({ text: r.innerText.replace(/[\\u2066-\\u2069]/g, ''), bar: (r.querySelector('.usage-bar') || {}).className || '', bad: Boolean(r.querySelector('.sb-note.bad')), draggable: r.draggable }))`);
+    assert(rows.length === 3 && rows.every((r) => r.draggable), JSON.stringify(rows));
+    assert(/۱۰ GB مانده/.test(rows[0].text) && /۹۰ \/ ۱۰۰ GB/.test(rows[0].text) && / low/.test(rows[0].bar) && /۲ ساعت پیش/.test(rows[0].text), JSON.stringify(rows[0]));
+    assert(!rows[1].bar && /بدون سقف حجم/.test(rows[1].text) && /بدون تاریخ پایان/.test(rows[1].text), JSON.stringify(rows[1]));
+    assert(rows[2].bad && !rows[0].bad, JSON.stringify(rows[2]));
+    const marked = await ev(`(() => { const [a, , c] = document.querySelectorAll('.sb-row'); const dt = new DataTransfer(); const at = (el, type, y) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
+      at(a, 'dragstart', 0); const b = c.getBoundingClientRect(); at(c, 'dragover', b.bottom - 2); const cls = c.className; at(a, 'dragend', 0); return cls; })()`);
+    assert(/drop-after/.test(marked), marked);
+    await ev(`document.querySelector('.sb-count').click()`); await wait(300);
+    assert(await ev(`document.querySelector('.tab[aria-pressed="true"]').innerText.includes('nova')`), 'the servers of the subscription did not open');
+    await ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); m.S.subs = window.__subs; m.S.servers = window.__servers; m.ui.group = 'all'; m.render(); })()`); await wait(300);
+  });
+
   await check('updates page: one sentence on top, a row only for what needs something; lists renew themselves; the rest is behind the names', async () => {
     const n = await ev(`[...document.querySelectorAll('aside .nav .nav-btn')].findIndex((b) => /به‌روزرسانی/.test(b.textContent))`);
     await ev(`[...document.querySelectorAll('aside .nav .nav-btn')][${n}].click()`); await wait(300);

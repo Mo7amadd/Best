@@ -81,7 +81,7 @@ const fa = {
 
   subs_title: 'اشتراک‌ها', subs_help: 'لینک اشتراک پنل خود را اضافه کنید تا لیست سرورها خودکار گرفته و به‌روز شود.',
   subs_updateAll: 'به‌روزرسانی همه', subs_empty: 'هنوز اشتراکی اضافه نشده.', subs_servers: '{n} سرور',
-  subs_lastUpdate: 'آخرین به‌روزرسانی', subs_neverUpdated: 'هنوز به‌روز نشده', subs_auto: 'به‌روزرسانی خودکار', subs_everyHours: 'هر {n} ساعت', subs_manual: 'دستی',
+  subs_neverUpdated: 'هنوز به‌روز نشده', subs_everyHours: 'هر {n} ساعت', subs_manual: 'خودکار خاموش',
   sub_name: 'نام', sub_support: 'پشتیبانی', sub_webPage: 'صفحه‌ی پنل', sub_blocked: 'پیام پنل:', sub_name_auto: 'خودکار', sub_name_help: 'اگر خالی بماند، اسمی که پنل می‌فرستد گذاشته می‌شود (یا «اشتراک ۱»، «اشتراک ۲» و…).', sub_url: 'آدرس اشتراک', sub_ua: 'User-Agent (اختیاری)', sub_autoHours: 'به‌روزرسانی خودکار (ساعت، ۰ = خاموش)', sub_enabled: 'فعال',
   sub_new: 'اشتراک جدید', sub_edit: 'ویرایش اشتراک', sub_removeTitle: 'حذف اشتراک', sub_removeBody: 'اشتراک «{name}» حذف شود؟', sub_removeServers: 'سرورهای این اشتراک هم حذف شوند',
 
@@ -386,6 +386,17 @@ const fa = {
   rt_country_help: 'سایت‌هایی که دامنه‌ی این کشور را دارند و آی‌پی‌های آن.',
   rt_name: 'نام (اختیاری)',
   rt_addRule: 'افزودن قانون',
+  // subscriptions page
+  subs_left: '{size} مانده',
+  subs_used: '{size} مصرف شده',
+  subs_noLimit: 'بدون سقف حجم',
+  subs_noUsage: 'پنل حجم را نفرستاده',
+  subs_noEnd: 'بدون تاریخ پایان',
+  subs_until: 'تا {date}',
+  subs_since: 'از {date}',
+  subs_failed: 'آخرین تلاش ناموفق',
+  subs_updatedAt: 'آخرین به‌روزرسانی: {time}',
+  subs_ago: '{ago} به‌روز شد',
 };
 
 const en = {
@@ -461,7 +472,7 @@ const en = {
   logs_all: 'All', logs_pause: 'Pause', logs_resume: 'Resume', logs_copy: 'Copy', logs_clear: 'Clear', logs_search: 'Search logs',
   subs_title: 'Subscriptions', subs_help: 'Add your panel’s subscription link to fetch and refresh its server list automatically.',
   subs_updateAll: 'Update all', subs_empty: 'No subscriptions yet.', subs_servers: '{n} {n|server|servers}',
-  subs_lastUpdate: 'Last update', subs_neverUpdated: 'Never updated', subs_auto: 'Auto update', subs_everyHours: 'Every {n} h', subs_manual: 'Manual',
+  subs_neverUpdated: 'Never updated', subs_everyHours: 'Every {n} h', subs_manual: 'Auto update off',
   sub_name: 'Name', sub_support: 'Support', sub_webPage: 'Panel page', sub_blocked: 'Panel says:', sub_name_auto: 'Automatic', sub_name_help: 'Leave empty to use the name the panel sends (or “Subscription 1”, “Subscription 2”…).', sub_url: 'Subscription URL', sub_ua: 'User-Agent (optional)', sub_autoHours: 'Auto update (hours, 0 = off)', sub_enabled: 'Enabled',
   sub_new: 'New subscription', sub_edit: 'Edit subscription', sub_removeTitle: 'Remove subscription', sub_removeBody: 'Remove “{name}”?', sub_removeServers: 'Also delete its servers',
   routing_title: 'Routing rules', routing_help: 'Read from top to bottom: the first line that matches decides the route.',
@@ -762,6 +773,17 @@ const en = {
   rt_country_help: 'Sites with this country’s domain, and its IP addresses.',
   rt_name: 'Name (optional)',
   rt_addRule: 'Add rule',
+  // subscriptions page
+  subs_left: '{size} left',
+  subs_used: '{size} used',
+  subs_noLimit: 'No traffic limit',
+  subs_noUsage: 'No usage info',
+  subs_noEnd: 'No end date',
+  subs_until: 'until {date}',
+  subs_since: 'since {date}',
+  subs_failed: 'Last update failed',
+  subs_updatedAt: 'Last update: {time}',
+  subs_ago: 'Updated {ago}',
 };
 
 const ru = {
@@ -837,7 +859,7 @@ const ru = {
   logs_all: 'Все', logs_pause: 'Пауза', logs_resume: 'Продолжить', logs_copy: 'Копировать', logs_clear: 'Очистить', logs_search: 'Поиск в журнале',
   subs_title: 'Подписки', subs_help: 'Добавьте ссылку на подписку из вашей панели, чтобы автоматически получать и обновлять список серверов.',
   subs_updateAll: 'Обновить все', subs_empty: 'Подписок пока нет.', subs_servers: '{n} {n|сервер|сервера|серверов}',
-  subs_lastUpdate: 'Последнее обновление', subs_neverUpdated: 'Не обновлялась', subs_auto: 'Автообновление', subs_everyHours: 'Каждые {n} ч', subs_manual: 'Вручную',
+  subs_neverUpdated: 'Не обновлялась', subs_everyHours: 'Каждые {n} ч', subs_manual: 'Авто выключено',
   sub_name: 'Название', sub_support: 'Поддержка', sub_webPage: 'Страница панели', sub_blocked: 'Сообщение панели:', sub_name_auto: 'Автоматически', sub_name_help: 'Оставьте пустым, чтобы использовать название от панели (или «Подписка 1», «Подписка 2»…).', sub_url: 'URL подписки', sub_ua: 'User-Agent (необязательно)', sub_autoHours: 'Автообновление (часы, 0 = выкл.)', sub_enabled: 'Включена',
   sub_new: 'Новая подписка', sub_edit: 'Изменить подписку', sub_removeTitle: 'Удалить подписку', sub_removeBody: 'Удалить «{name}»?', sub_removeServers: 'Удалить также её серверы',
   routing_title: 'Правила маршрутизации', routing_help: 'Читается сверху вниз: путь выбирает первая подходящая строка.',
@@ -1138,6 +1160,17 @@ const ru = {
   rt_country_help: 'Сайты с доменом этой страны и её IP-адреса.',
   rt_name: 'Название (необязательно)',
   rt_addRule: 'Добавить правило',
+  // subscriptions page
+  subs_left: 'Ещё {size}',
+  subs_used: 'Использовано {size}',
+  subs_noLimit: 'Без лимита трафика',
+  subs_noUsage: 'Нет данных о трафике',
+  subs_noEnd: 'Без срока',
+  subs_until: 'до {date}',
+  subs_since: 'с {date}',
+  subs_failed: 'Сбой обновления',
+  subs_updatedAt: 'Последнее обновление: {time}',
+  subs_ago: 'Обн. {ago}',
 };
 
 const zh = {
@@ -1492,11 +1525,9 @@ const zh = {
   subs_updateAll: '全部更新',
   subs_empty: '还没有订阅。',
   subs_servers: '{n} 个服务器',
-  subs_lastUpdate: '上次更新',
   subs_neverUpdated: '从未更新',
-  subs_auto: '自动更新',
   subs_everyHours: '每 {n} 小时',
-  subs_manual: '手动',
+  subs_manual: '自动更新已关闭',
   sub_name: '名称',
   sub_support: '支持',
   sub_webPage: '面板页面',
@@ -2019,6 +2050,17 @@ const zh = {
   rt_country_help: '使用该国域名的网站及其 IP 地址。',
   rt_name: '名称（可选）',
   rt_addRule: '添加规则',
+  // subscriptions page
+  subs_left: '剩余 {size}',
+  subs_used: '已用 {size}',
+  subs_noLimit: '流量不限',
+  subs_noUsage: '无流量信息',
+  subs_noEnd: '无到期日',
+  subs_until: '至 {date}',
+  subs_since: '自 {date}',
+  subs_failed: '上次更新失败',
+  subs_updatedAt: '上次更新：{time}',
+  subs_ago: '{ago}更新',
 };
 
 const DICTS = { fa, en, ru, zh };

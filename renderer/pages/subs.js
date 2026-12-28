@@ -109,47 +109,59 @@ async function updateOne(sub, btn) {
   subToast(sub.name, r);
 }
 
-function subCard(sub) {
-  const count = S.servers.filter((s) => s.subId === sub.id).length;
-  const i = sub.info || {};
-  const used = (i.upload || 0) + (i.download || 0);
-  let host = '';
-  try { host = new URL(sub.url).host; } catch { host = sub.url; }
-  const last = sub.lastUpdate ? new Date(sub.lastUpdate).toLocaleString(locale()) : t('subs_neverUpdated');
-  const hours = sub.autoUpdateHours || S.settings.subAutoUpdateHours;
-  const updBtn = button(t('update'), { size: 'sm', icon: 'refresh', onClick: (e) => updateOne(sub, e.currentTarget) });
-  // Drag a card onto another to change the order (also the order of the groups on Servers).
-  return h('article', { class: 'card sub-card', ...sortable({ group: 'subs', id: sub.id, axis: 'grid', onMove: (from, to, after) => run(() => api.moveSub(from, to, after)) }) },
-    h('div', { class: 'sub-top' },
-      h('div', { class: 'names' }, h('h3', null, sub.name), h('div', { class: 'sub-url', title: host }, host)),
-      toggle(sub.enabled, (v) => run(() => api.saveSub({ ...sub, enabled: v })), { label: t('sub_enabled') })),
-    h('div', { class: 'sub-meta' },
-      h('div', null, t('nav_servers'), h('b', null, t('subs_servers', { n: num(count) }))),
-      h('div', null, t('traffic'), h('b', null, !subKnown(sub) ? '—' : ltr(`${formatBytes(used)} / ${i.total ? formatBytes(i.total) : '∞'}`))),
-      h('div', null, t('expires'), h('b', null, subExpiry(sub))),
-      h('div', null, t('subs_auto'), h('b', null, hours ? t('subs_everyHours', { n: num(hours) }) : t('subs_manual'))),
-      h('div', { style: { gridColumn: '1 / -1' } }, t('subs_lastUpdate'), h('b', null, last))),
-    subUsageBar(sub),
-    sub.error ? h('div', { class: 'sub-err' }, plain(sub.error)) : null,
-    subNotices(sub),
-    // The panel's support / web page links sit in the same row as the other buttons (before Delete).
-    h('div', { class: 'sub-actions' },
-      updBtn,
-      // One row, always: in a narrow card the text of these buttons gives way to their icon
-      // (styles.css, container queries); their name stays as tooltip and for screen readers.
-      shrink(button(t('nav_servers'), { size: 'sm', icon: 'servers', ariaLabel: t('nav_servers'), onClick: () => { ui.group = sub.id; localSet('group', sub.id); go('servers'); } }), 'shrink-2'),
-      shrink(button(t('edit'), { size: 'sm', icon: 'edit', ariaLabel: t('edit'), onClick: () => openSubEditor(sub.id) }), 'shrink-2'),
-      ...subLinks(sub, { variant: '' }).filter(Boolean).map((b) => shrink(b, 'shrink-1')),
-      button(t('delete'), { size: 'sm', icon: 'trash', variant: 'danger', onClick: () => removeSub(sub) })));
+/** "3 days ago", in the language of the app. */
+function ago(ms) {
+  const f = new Intl.RelativeTimeFormat(locale(), { numeric: 'auto', style: 'short' });
+  const min = Math.round((Date.now() - ms) / 60000);
+  return min < 60 ? f.format(-min, 'minute') : min < 48 * 60 ? f.format(-Math.round(min / 60), 'hour') : f.format(-Math.round(min / 1440), 'day');
 }
 
-/** A button whose text may be hidden when the card is narrow (`level` 1 goes first, then 2). */
-function shrink(btn, level) {
-  btn.classList.add(level);
-  const label = btn.textContent.trim();
-  if (!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', label);
-  btn.title = btn.title && btn.title !== label ? `${label} — ${btn.title}` : label;
-  return btn;
+/** Two lines of text: what matters, and the detail under it. */
+const pair = (cls, main, detail, title) => h('div', { class: `sb-pair ${cls}`, title }, h('b', null, main), detail ? h('span', null, detail) : null);
+
+const size = (bytes) => `\u2066${formatBytes(bytes)}\u2069`; // left to right, also inside a Persian line
+
+function usageCell(sub) {
+  const i = sub.info || {};
+  const used = (i.upload || 0) + (i.download || 0);
+  if (!subKnown(sub)) return pair('sb-use none', t('subs_noUsage'));
+  if (!i.total) return pair('sb-use', t('subs_noLimit'), t('subs_used', { size: size(used) }));
+  const part = used / i.total;
+  const all = formatBytes(i.total);
+  const [n, unit] = formatBytes(used).split(' ');
+  return h('div', { class: 'sb-pair sb-use' },
+    h('div', { class: 'sb-use-top' }, h('b', { class: part >= 0.95 ? 'tone-out' : part >= 0.8 ? 'tone-low' : '' }, t('subs_left', { size: size(Math.max(0, i.total - used)) })), h('span', null, ltr(`${all.endsWith(` ${unit}`) ? n : `${n} ${unit}`} / ${all}`))),
+    subUsageBar(sub));
+}
+
+function subRow(sub) {
+  const links = subLinks(sub, { variant: '' }).filter(Boolean);
+  const count = S.servers.filter((s) => s.subId === sub.id).length;
+  const end = (sub.info || {}).expire;
+  let host = '';
+  try { host = new URL(sub.url).host; } catch { host = sub.url; }
+  const hours = sub.autoUpdateHours || S.settings.subAutoUpdateHours;
+  const day = end ? new Date(end * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const showServers = () => { ui.group = sub.id; localSet('group', sub.id); go('servers'); };
+  // Drag a row onto another to change the order (also the order of the groups on Servers).
+  return h('article', { class: `sb-row ${sub.enabled ? '' : 'off'}`, 'data-key': sub.id, onDblclick: (e) => { if (!e.target.closest('button')) openSubEditor(sub.id); },
+    ...sortable({ group: 'subs', id: sub.id, axis: 'y', onMove: (from, to, after) => run(() => api.moveSub(from, to, after)) }) },
+  h('div', { class: 'sb-main' },
+    h('span', { class: 'rt-tile sb-letter', 'aria-hidden': 'true' }, [...new Intl.Segmenter().segment(sub.name.trim() || '?')][0].segment.toUpperCase()),
+    h('div', { class: 'rt-txt' }, h('b', null, h('bdi', null, sub.name)),
+      h('span', { class: 'sb-under' }, h('button', { type: 'button', class: 'sb-count', onClick: showServers }, t('subs_servers', { n: num(count) })), h('bdi', { class: 'sb-host', dir: 'ltr', title: host }, host))),
+    usageCell(sub),
+    pair(end ? 'sb-end' : 'sb-end none', end ? subExpiry(sub) : t('subs_noEnd'), end ? t(end * 1000 < Date.now() ? 'subs_since' : 'subs_until', { date: day }) : ''),
+    pair('sb-last', sub.error ? h('span', { class: 'tone-out' }, t('subs_failed')) : sub.lastUpdate ? t('subs_ago', { ago: ago(sub.lastUpdate) }) : t('subs_neverUpdated'),
+      hours ? t('subs_everyHours', { n: num(hours) }) : t('subs_manual'), sub.lastUpdate ? t('subs_updatedAt', { time: new Date(sub.lastUpdate).toLocaleString(locale()) }) : ''),
+    h('div', { class: 'rt-end' },
+      button(t('update'), { size: 'sm', onClick: (e) => updateOne(sub, e.currentTarget) }),
+      toggle(sub.enabled, (v) => run(() => api.saveSub({ ...sub, enabled: v })), { label: t('sub_enabled') }),
+      h('button', { type: 'button', class: 'icon-btn sm', title: t('edit'), 'aria-label': t('edit'), onClick: () => openSubEditor(sub.id) }, icon('edit', 15)),
+      h('button', { type: 'button', class: 'icon-btn sm', title: t('delete'), 'aria-label': t('delete'), onClick: () => removeSub(sub) }, icon('trash', 15)))),
+  sub.error ? h('div', { class: 'sb-note bad' }, plain(sub.error)) : null,
+  links.length ? h('div', { class: 'sb-note' }, links) : null,
+  subNotices(sub));
 }
 
 export function renderSubs() {
@@ -171,7 +183,7 @@ export function renderSubs() {
         }, icon('refresh', 16), h('span', null, t('subs_updateAll'))),
         button(t('addSub'), { variant: 'primary', icon: 'plus', onClick: () => openSubEditor(null) }))),
     S.subs.length
-      ? h('div', { class: 'sub-list' }, S.subs.map(subCard))
+      ? h('section', { class: 'card sb-list' }, S.subs.map(subRow))
       : h('div', { class: 'card empty' }, h('h3', null, t('subs_empty')), button(t('addSub'), { variant: 'primary', icon: 'plus', onClick: () => openSubEditor(null) })));
 }
 
