@@ -47,16 +47,16 @@ Open the dmg and drag Best to *Applications*. Best has no paid Apple signature, 
 
 TUN on macOS uses a small helper service that runs as root. Best installs it the first time you turn TUN on (macOS asks for your password once), and the helper can be removed in the settings. Best itself never runs as root.
 
-### Android (test version)
+### Android
 
-Best for Android (7.0 and newer) is in testing. Its releases are tagged `android-v…` and marked as pre-releases on the [Releases](../../releases) page.
+Best for Android runs on Android 7.0 and newer. Its releases are tagged `android-v…` on the [Releases](../../releases) page; the one marked *Latest* there is for Windows and macOS.
 
 - `Best-android-vX.Y.Z-arm64-v8a.apk`: almost every phone
 - `Best-android-vX.Y.Z-armeabi-v7a.apk`: older 32-bit phones
 - `Best-android-vX.Y.Z-x86_64.apk` / `-x86.apk`: emulators such as BlueStacks
 - `Best-android-vX.Y.Z-universal.apk`: all of the above in one larger file
 
-Every common link and subscription, routing, and encrypted backups (to a file or your own WebDAV server). VPN for every app or only the ones you choose, or proxy only. Xray, with sing-box for TUIC, AnyTLS and Naive. A quick-settings tile, a home-screen widget, QR codes, and updates from GitHub that are checked against their SHA-256 before they install.
+Every common link and subscription, routing, and encrypted backups (to a file or your own WebDAV server). VPN for every app or only the ones you choose, or proxy only. Xray, with sing-box for TUIC, AnyTLS, Naive and OpenVPN files. When the server stops answering, Best moves to a working one of the same subscription, and a leak test shows whether anything goes around the tunnel. A quick-settings tile, home-screen widgets in three sizes, QR codes, and updates from GitHub that are checked against their SHA-256 before they install.
 
 To build it you need JDK 17, the Android SDK (platform 35) and Node.js 20 or newer. In the `android` folder, `node scripts/fetch-libs.mjs` and `node scripts/fetch-singbox.mjs` download the Xray library and sing-box (each checked by SHA-256), then `gradlew assembleDebug` builds the app.
 
@@ -137,16 +137,16 @@ Best для macOS 12 (Monterey) и новее, на Mac с Apple Silicon (M1 и 
 
 TUN в macOS работает через небольшую вспомогательную службу с правами root. Best устанавливает её при первом включении TUN (macOS один раз спросит пароль), удалить её можно в настройках. Сам Best никогда не работает с правами root.
 
-### Android (тестовая версия)
+### Android
 
-Best для Android (7.0 и новее) сейчас тестируется. Его выпуски помечены тегом `android-v…` и отмечены как предварительные (pre-release) на странице [Releases](../../releases).
+Best для Android работает на Android 7.0 и новее. Его выпуски помечены тегом `android-v…` на странице [Releases](../../releases); выпуск с отметкой *Latest* там — для Windows и macOS.
 
 - `Best-android-vX.Y.Z-arm64-v8a.apk`: почти все телефоны
 - `Best-android-vX.Y.Z-armeabi-v7a.apk`: старые 32-битные телефоны
 - `Best-android-vX.Y.Z-x86_64.apk` / `-x86.apk`: эмуляторы, например BlueStacks
 - `Best-android-vX.Y.Z-universal.apk`: всё вместе в одном файле побольше
 
-Все распространённые ссылки и подписки, маршрутизация и зашифрованные резервные копии (в файл или на свой сервер WebDAV). VPN для всех приложений или только для выбранных, либо только прокси. Xray, а для TUIC, AnyTLS и Naive — sing-box. Плитка быстрых настроек, виджет на главном экране, QR-коды и обновления с GitHub, которые проверяются по SHA-256 перед установкой.
+Все распространённые ссылки и подписки, маршрутизация и зашифрованные резервные копии (в файл или на свой сервер WebDAV). VPN для всех приложений или только для выбранных, либо только прокси. Xray, а для TUIC, AnyTLS, Naive и файлов OpenVPN — sing-box. Если сервер перестал отвечать, Best переходит на рабочий сервер той же подписки, а проверка утечек показывает, идёт ли что-то мимо туннеля. Плитка быстрых настроек, виджеты на главном экране в трёх размерах, QR-коды и обновления с GitHub, которые проверяются по SHA-256 перед установкой.
 
 Для сборки нужны JDK 17, Android SDK (платформа 35) и Node.js 20 или новее. В папке `android` команды `node scripts/fetch-libs.mjs` и `node scripts/fetch-singbox.mjs` скачивают библиотеку Xray и sing-box (каждый файл проверяется по SHA-256), затем `gradlew assembleDebug` собирает приложение.
 
@@ -229,16 +229,16 @@ Best — свободная программа под лицензией [GNU Ge
 
 حالت TUN در مک با یک سرویس کمکی کوچک کار می‌کند که با دسترسی root اجرا می‌شود. Best بار اولی که TUN را روشن کنید آن را نصب می‌کند (مک یک بار رمز را می‌پرسد) و از تنظیمات می‌شود پاکش کرد. خود Best هیچ‌وقت با دسترسی root اجرا نمی‌شود.
 
-### اندروید (نسخه‌ی آزمایشی)
+### اندروید
 
-برنامه‌ی Best برای اندروید (۷.۰ و بالاتر) در حال آزمایش است. نسخه‌های آن با تگ <code dir="ltr">android-v…</code> و به‌عنوان پیش‌انتشار (pre-release) در بخش [Releases](../../releases) قرار می‌گیرند.
+برنامه‌ی Best برای اندروید روی اندروید ۷.۰ و بالاتر کار می‌کند. نسخه‌های آن با تگ <code dir="ltr">android-v…</code> در بخش [Releases](../../releases) قرار می‌گیرند؛ نسخه‌ای که آنجا نشان <code dir="ltr">Latest</code> دارد برای ویندوز و مک است.
 
 - تقریباً همه‌ی گوشی‌ها: <code dir="ltr">Best-android-vX.Y.Z-arm64-v8a.apk</code>
 - گوشی‌های قدیمی ۳۲ بیتی: <code dir="ltr">Best-android-vX.Y.Z-armeabi-v7a.apk</code>
 - شبیه‌سازها مثل BlueStacks: <code dir="ltr">Best-android-vX.Y.Z-x86_64.apk</code> یا <code dir="ltr">-x86.apk</code>
 - همه‌ی این‌ها در یک فایل بزرگ‌تر: <code dir="ltr">Best-android-vX.Y.Z-universal.apk</code>
 
-همه‌ی لینک‌ها و اشتراک‌های رایج، مسیریابی، و پشتیبان رمزدار (در فایل یا روی سرور WebDAV خودتان). VPN برای همه‌ی برنامه‌ها یا فقط برنامه‌های انتخابی، یا فقط پروکسی. هسته‌ی Xray، و برای TUIC، AnyTLS و Naive هسته‌ی sing-box. کاشی تنظیمات سریع، ویجت صفحه‌ی اصلی، کد QR، و به‌روزرسانی از گیت‌هاب که پیش از نصب با SHA-256 بررسی می‌شود.
+همه‌ی لینک‌ها و اشتراک‌های رایج، مسیریابی، و پشتیبان رمزدار (در فایل یا روی سرور WebDAV خودتان). VPN برای همه‌ی برنامه‌ها یا فقط برنامه‌های انتخابی، یا فقط پروکسی. هسته‌ی Xray، و برای TUIC، AnyTLS، Naive و فایل‌های OpenVPN هسته‌ی sing-box. وقتی سرور دیگر جواب ندهد، Best به یک سرور سالم همان اشتراک می‌رود، و آزمون نشتی نشان می‌دهد چیزی بیرون از تونل می‌رود یا نه. کاشی تنظیمات سریع، ویجت صفحه‌ی اصلی در سه اندازه، کد QR، و به‌روزرسانی از گیت‌هاب که پیش از نصب با SHA-256 بررسی می‌شود.
 
 برای ساختن آن JDK 17، Android SDK (پلتفرم ۳۵) و Node.js نسخه‌ی ۲۰ یا بالاتر لازم است. در پوشه‌ی <code dir="ltr">android</code>، دستورهای <code dir="ltr">node scripts/fetch-libs.mjs</code> و <code dir="ltr">node scripts/fetch-singbox.mjs</code> کتابخانه‌ی Xray و sing-box را دانلود می‌کنند (هر کدام با SHA-256 بررسی می‌شود) و بعد <code dir="ltr">gradlew assembleDebug</code> برنامه را می‌سازد.
 
@@ -325,16 +325,16 @@ Best 支持 macOS 12（Monterey）及更新版本，适用于 Apple Silicon（M1
 
 macOS 上的 TUN 通过一个以 root 权限运行的小型辅助服务工作。第一次开启 TUN 时 Best 会安装它（macOS 只询问一次密码），也可以在设置中移除它。Best 本身从不以 root 权限运行。
 
-### Android（测试版）
+### Android
 
-Best for Android（Android 7.0 及以上）正在测试中。它的版本标签为 `android-v…`，在 [Releases](../../releases) 页面上标记为预发布（pre-release）。
+Best for Android 支持 Android 7.0 及以上。它的版本标签为 `android-v…`，在 [Releases](../../releases) 页面上；那里标记为 *Latest* 的版本适用于 Windows 和 macOS。
 
 - `Best-android-vX.Y.Z-arm64-v8a.apk`：几乎所有手机
 - `Best-android-vX.Y.Z-armeabi-v7a.apk`：较旧的 32 位手机
 - `Best-android-vX.Y.Z-x86_64.apk` / `-x86.apk`：BlueStacks 等模拟器
 - `Best-android-vX.Y.Z-universal.apk`：以上全部合在一个较大的文件中
 
-支持所有常见链接和订阅、路由，以及加密备份（保存到文件或你自己的 WebDAV 服务器）。可以让所有应用或只让选定的应用使用 VPN，也可以只用代理。由 Xray 运行，TUIC、AnyTLS 和 Naive 使用 sing-box。快捷设置磁贴、主屏幕小部件、二维码，以及来自 GitHub 的更新（安装前会校验 SHA-256）。
+支持所有常见链接和订阅、路由，以及加密备份（保存到文件或你自己的 WebDAV 服务器）。可以让所有应用或只让选定的应用使用 VPN，也可以只用代理。由 Xray 运行，TUIC、AnyTLS、Naive 和 OpenVPN 文件使用 sing-box。服务器不再响应时，Best 会切换到同一订阅中可用的服务器；泄漏测试会显示是否有流量绕过隧道。快捷设置磁贴、三种尺寸的主屏幕小部件、二维码，以及来自 GitHub 的更新（安装前会校验 SHA-256）。
 
 构建需要 JDK 17、Android SDK（平台 35）和 Node.js 20 或更新版本。在 `android` 文件夹中，`node scripts/fetch-libs.mjs` 和 `node scripts/fetch-singbox.mjs` 会下载 Xray 库和 sing-box（每个都经过 SHA-256 校验），然后 `gradlew assembleDebug` 构建应用。
 
