@@ -388,7 +388,6 @@ const fa = {
   rt_addRule: 'افزودن قانون',
   // subscriptions page
   subs_left: '{size} مانده',
-  subs_used: '{size} مصرف شده',
   subs_noLimit: 'بدون سقف حجم',
   subs_noUsage: 'پنل حجم را نفرستاده',
   subs_noEnd: 'بدون تاریخ پایان',
@@ -775,7 +774,6 @@ const en = {
   rt_addRule: 'Add rule',
   // subscriptions page
   subs_left: '{size} left',
-  subs_used: '{size} used',
   subs_noLimit: 'No traffic limit',
   subs_noUsage: 'No usage info',
   subs_noEnd: 'No end date',
@@ -1162,8 +1160,7 @@ const ru = {
   rt_addRule: 'Добавить правило',
   // subscriptions page
   subs_left: 'Ещё {size}',
-  subs_used: 'Использовано {size}',
-  subs_noLimit: 'Без лимита трафика',
+  subs_noLimit: 'Без лимита',
   subs_noUsage: 'Нет данных о трафике',
   subs_noEnd: 'Без срока',
   subs_until: 'до {date}',
@@ -2052,7 +2049,6 @@ const zh = {
   rt_addRule: '添加规则',
   // subscriptions page
   subs_left: '剩余 {size}',
-  subs_used: '已用 {size}',
   subs_noLimit: '流量不限',
   subs_noUsage: '无流量信息',
   subs_noEnd: '无到期日',

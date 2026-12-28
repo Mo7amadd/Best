@@ -1021,7 +1021,7 @@ try {
     const rows = await ev(`[...document.querySelectorAll('.sb-row')].map((r) => ({ text: r.innerText.replace(/[\\u2066-\\u2069]/g, ''), bar: (r.querySelector('.usage-bar') || {}).className || '', bad: Boolean(r.querySelector('.sb-note.bad')), draggable: r.draggable }))`);
     assert(rows.length === 3 && rows.every((r) => r.draggable), JSON.stringify(rows));
     assert(/۱۰ GB مانده/.test(rows[0].text) && /۹۰ \/ ۱۰۰ GB/.test(rows[0].text) && / low/.test(rows[0].bar) && /۲ ساعت پیش/.test(rows[0].text), JSON.stringify(rows[0]));
-    assert(!rows[1].bar && /بدون سقف حجم/.test(rows[1].text) && /بدون تاریخ پایان/.test(rows[1].text), JSON.stringify(rows[1]));
+    assert(rows[1].bar && !/ (low|out)/.test(rows[1].bar) && /۱ GB \/ ∞/.test(rows[1].text) && /بدون سقف حجم/.test(rows[1].text) && /بدون تاریخ پایان/.test(rows[1].text), JSON.stringify(rows[1]));
     assert(rows[2].bad && !rows[0].bad, JSON.stringify(rows[2]));
     const tall = await ev(`[...document.querySelectorAll('.sb-row')].slice(0, 2).map((r) => Math.round(r.getBoundingClientRect().height))`);
     assert(await ev(`document.querySelectorAll('.sb-row')[1].querySelectorAll('.sb-name .sb-link').length === 1`) && Math.abs(tall[0] - tall[1]) <= 2, `support makes the row higher: ${tall}`);

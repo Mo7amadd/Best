@@ -123,14 +123,15 @@ const size = (bytes) => `\u2066${formatBytes(bytes)}\u2069`; // left to right, a
 
 function usageCell(sub) {
   const i = sub.info || {};
-  const used = (i.upload || 0) + (i.download || 0);
   if (!subKnown(sub)) return pair('sb-use none', t('subs_noUsage'));
-  if (!i.total) return pair('sb-use', t('subs_noLimit'), t('subs_used', { size: size(used) }));
-  const part = used / i.total;
-  const all = formatBytes(i.total);
+  const used = (i.upload || 0) + (i.download || 0);
+  const part = i.total ? used / i.total : 0;
+  const all = i.total ? formatBytes(i.total) : '∞';
   const [n, unit] = formatBytes(used).split(' ');
   return h('div', { class: 'sb-pair sb-use' },
-    h('div', { class: 'sb-use-top' }, h('b', { class: part >= 0.95 ? 'tone-out' : part >= 0.8 ? 'tone-low' : '' }, t('subs_left', { size: size(Math.max(0, i.total - used)) })), h('span', null, ltr(`${all.endsWith(` ${unit}`) ? n : `${n} ${unit}`} / ${all}`))),
+    h('div', { class: 'sb-use-top' },
+      h('b', { class: part >= 0.95 ? 'tone-out' : part >= 0.8 ? 'tone-low' : '' }, i.total ? t('subs_left', { size: size(Math.max(0, i.total - used)) }) : t('subs_noLimit')),
+      h('span', null, ltr(`${all.endsWith(` ${unit}`) ? n : `${n} ${unit}`} / ${all}`))),
     subUsageBar(sub));
 }
 
