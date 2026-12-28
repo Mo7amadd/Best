@@ -44,12 +44,27 @@ class BestVpnService : VpnService() {
 
     private var ticker: ScheduledExecutorService? = null
     private var tun: ParcelFileDescriptor? = null
-    private var core: CoreController? = null
+    @Volatile private var core: CoreController? = null
     private var sing: SingBox.Running? = null
-    private var session: Session? = null
+    @Volatile private var session: Session? = null
     private var upTotal = 0L
     private var downTotal = 0L
     private var ticks = 0
+    @Volatile private var opened: Opened? = null
+
+    /** The server was just chosen by the user and has not answered yet: it is not left without asking. */
+    private var chosenByUser = false
+    private val health = Health(main, {
+        val s = session
+        val via = VpnState.tunnel
+        if (s == null || via == null || !Switcher.online(this)) null else Health.answered(via, s.testUrl)
+    }) { answers ->
+        if (answers) {
+            chosenByUser = false
+            switcher.cancel()
+        } else if (!chosenByUser && session?.autoSwitch == true) switcher.look()
+    }
+    private val switcher: Switcher by lazy { Switcher(this, main, { session.takeIf { core != null } }, { health.check() }, ::moveTo) }
 
     /**
      * Counts start requests (main thread). A stop leaves the foreground and ends the service later,
@@ -61,6 +76,7 @@ class BestVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             asks.incrementAndGet()
+            switcher.cancel()
             worker.execute { stopVpn() }
             return START_NOT_STICKY
         }
@@ -71,21 +87,39 @@ class BestVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
+        chosenByUser = intent?.getBooleanExtra(EXTRA_BY_USER, false) == true
+        begin(s)
+        return START_NOT_STICKY
+    }
+
+    private fun begin(s: Session, back: Session? = null) {
         starts++
+        switcher.cancel()
         goForeground(s, connected = false, detail = null)
         val ask = asks.incrementAndGet()
-        worker.execute { startVpn(s, ask) }
-        return START_NOT_STICKY
+        worker.execute { startVpn(s, ask, back) }
+    }
+
+    /** Best goes to another server by itself, or makes a stuck connection again. */
+    private fun moveTo(s: Session) {
+        chosenByUser = false
+        val from = session
+        try { Session.save(this, s) } catch (_: Exception) { }
+        begin(s, back = from?.takeIf { it.id != s.id })
+        if (s.note.isNotEmpty()) tell(s.note)
     }
 
     override fun onRevoke() {
         // Another VPN app took over, or the user turned Best off in Android's settings.
         asks.incrementAndGet()
+        switcher.cancel()
         worker.execute { stopVpn() }
     }
 
     override fun onDestroy() {
         asks.incrementAndGet()
+        switcher.close()
+        health.close()
         worker.execute {
             val wasUp = core != null || tun != null
             teardown()
@@ -98,10 +132,11 @@ class BestVpnService : VpnService() {
 
     // ---------------------------------------------------------------- start / stop (worker thread)
 
-    private fun startVpn(s: Session, ask: Int) {
+    /** `back`: the connection to return to when this one cannot be started. */
+    private fun startVpn(s: Session, ask: Int, back: Session?) {
         teardown()
         session = s
-        VpnState.set(VpnState.Snapshot(VpnState.Phase.CONNECTING, s.name))
+        VpnState.set(VpnState.Snapshot(VpnState.Phase.CONNECTING, s.name, id = s.id))
         Logs.add(this, "info", "Best", "Connecting: ${s.name}${if (s.singbox != null) " (Xray + sing-box)" else ""}${if (s.mode == "proxy") ", proxy only" else ""}")
         try {
             GeoFiles.ensure(this)
@@ -128,9 +163,13 @@ class BestVpnService : VpnService() {
             upTotal = 0
             downTotal = 0
             VpnState.setTraffic(VpnState.Traffic(0, 0, 0, 0))
-            VpnState.set(VpnState.Snapshot(VpnState.Phase.CONNECTED, s.name, since = SystemClock.elapsedRealtime()))
+            VpnState.set(VpnState.Snapshot(VpnState.Phase.CONNECTED, s.name, since = SystemClock.elapsedRealtime(), id = s.id))
             Logs.add(this, "info", "Best", "Connected: ${s.name}")
-            main.post { goForeground(s, connected = true, detail = null) }
+            main.post {
+                if (asks.get() != ask) return@post
+                goForeground(s, connected = true, detail = null)
+                if (s.autoSwitch) health.start()
+            }
             startTicker()
         } catch (e: Exception) {
             Log.w(TAG, "start failed", e)
@@ -138,6 +177,11 @@ class BestVpnService : VpnService() {
             teardown()
             if (e.message == "CANCELLED") return // the stop or the new start behind this one goes on
             Logs.add(this, "error", "Best", "Could not connect (${errorCode(e)}): ${(e.message ?: e.javaClass.simpleName).take(200)}")
+            if (back != null) {
+                main.post { switcher.avoid(s.id) }
+                try { Session.save(this, back) } catch (_: Exception) { }
+                return startVpn(back, ask, null)
+            }
             VpnState.set(VpnState.Snapshot(VpnState.Phase.ERROR, s.name, error = errorCode(e)))
             main.post { if (starts == asked) leaveForeground() }
         }
@@ -211,13 +255,16 @@ class BestVpnService : VpnService() {
         val level = log.optString("loglevel", "warning").takeIf { it in LEVELS } ?: "warning"
         log.put("loglevel", level)
         log.put("error", if (level == "none") "" else Logs.error(this).path)
-        log.put("access", if (s.logAccess) Logs.access(this).path else "none")
+        val kept = if (s.logAccess) Logs.access(this) else null
+        opened = if (s.autoSwitch) Opened(this, kept) else null
+        log.put("access", opened?.target ?: kept?.path ?: "none")
         log.put("dnsLog", false)
         json.put("log", log)
         return json.toString()
     }
 
     private fun teardown() {
+        main.post { if (core == null) health.stop() }
         VpnState.tunnel = null
         ticker?.shutdownNow()
         ticker = null
@@ -225,6 +272,8 @@ class BestVpnService : VpnService() {
             try { it.stopLoop() } catch (e: Exception) { Log.w(TAG, "stopLoop", e) }
         }
         core = null
+        opened?.close()
+        opened = null
         sing?.stop()
         sing = null
         try { tun?.close() } catch (_: Exception) { }
@@ -298,6 +347,11 @@ class BestVpnService : VpnService() {
         downTotal += down
         if (ticks % 30 == 0) Logs.trim(this)
         VpnState.setTraffic(VpnState.Traffic(up, down, upTotal, downTotal))
+        opened?.let { o ->
+            val asked = o.sinceLast()
+            val two = sing != null
+            main.post { health.traffic(up, down, asked, two) }
+        }
         // The notification is refreshed every 2 s (Android throttles faster updates anyway).
         if (++ticks % 2 == 0) {
             val s = session ?: return
@@ -312,6 +366,21 @@ class BestVpnService : VpnService() {
         val n = notification(s, connected, detail)
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, n, type)
+    }
+
+    /** One silent line that stays until it is read: Best is on another server now, with another address. */
+    private fun tell(text: String) {
+        val n = NotificationCompat.Builder(this, BestApp.CHANNEL_VPN)
+            .setSmallIcon(R.drawable.ic_stat_best)
+            .setColor(ContextCompat.getColor(this, R.color.accent))
+            .setContentTitle("Best")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent())
+            .build()
+        try { getSystemService(android.app.NotificationManager::class.java).notify(MOVED_ID, n) } catch (_: Exception) { }
     }
 
     private fun leaveForeground() {
@@ -361,7 +430,9 @@ class BestVpnService : VpnService() {
         private const val TAG = "BestVpn"
         const val ACTION_START = "com.best.client.vpn.START"
         const val ACTION_STOP = "com.best.client.vpn.STOP"
+        private const val EXTRA_BY_USER = "byUser"
         private const val NOTIFICATION_ID = 1
+        private const val MOVED_ID = 2
         private const val TUN_V4 = "172.19.0.1"
         private const val TUN_DNS_V4 = "172.19.0.2"
         private const val TUN_V6 = "fdfe:dcba:9876::1"
@@ -370,9 +441,10 @@ class BestVpnService : VpnService() {
         private val LOCAL_TAGS = setOf("direct", "block", "dns-out", "loop-out")
         private val LEVELS = setOf("debug", "info", "warning", "error", "none")
 
-        fun start(ctx: Context, s: Session) {
+        /** `byUser`: the user chose this server just now (see chosenByUser). */
+        fun start(ctx: Context, s: Session, byUser: Boolean = false) {
             Session.save(ctx, s)
-            ContextCompat.startForegroundService(ctx, Intent(ctx, BestVpnService::class.java).setAction(ACTION_START))
+            ContextCompat.startForegroundService(ctx, Intent(ctx, BestVpnService::class.java).setAction(ACTION_START).putExtra(EXTRA_BY_USER, byUser))
         }
 
         fun stop(ctx: Context) {

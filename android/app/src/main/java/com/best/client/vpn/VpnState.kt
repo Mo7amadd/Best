@@ -19,6 +19,8 @@ object VpnState {
         /** elapsedRealtime when the connection came up (0 when not connected). */
         val since: Long = 0,
         val error: String? = null,
+        /** Which config of the list it is ("" when not known). */
+        val id: String = "",
     ) {
         val connectedForMs: Long get() = if (phase == Phase.CONNECTED && since > 0) SystemClock.elapsedRealtime() - since else 0
     }

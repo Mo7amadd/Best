@@ -6,18 +6,10 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.webkit.WebView
-import androidx.webkit.JavaScriptReplyProxy
-import androidx.webkit.WebMessageCompat
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
 import com.best.client.data.Store
-import com.best.client.vpn.Logs
-import com.best.client.vpn.VpnState
-import java.util.concurrent.Executors
+import com.best.client.vpn.Switcher
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -44,10 +36,8 @@ class SubsJob : JobService() {
         val open = page
         if (open != null) {
             open.emit("subs.auto", null)
-        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
-            try { headless = Headless(applicationContext) } catch (_: Exception) { finish?.invoke(); return false }
         } else {
-            finish?.invoke()
+            try { headless = Headless(applicationContext, null, 2) { finish?.invoke() } } catch (_: Exception) { finish?.invoke(); return false }
         }
         return true
     }
@@ -58,58 +48,6 @@ class SubsJob : JobService() {
     }
 
     private val tooLong = Runnable { finish?.invoke() }
-
-    /** The page without a window and what it may ask for: the lists, a download, the log. Nothing else. */
-    private class Headless(private val ctx: Context) : WebViewCompat.WebMessageListener {
-        private val io = Executors.newFixedThreadPool(2) { r -> Thread(r, "best-subs") }
-        private val store = Store(ctx)
-        private var closed = false
-        private val web: WebView = BestWebView.create(ctx, this) { finish?.invoke() }
-
-        init { web.loadUrl("${WebAssets.ORIGIN}/app/background.html") }
-
-        override fun onPostMessage(view: WebView, message: WebMessageCompat, sourceOrigin: Uri, isMainFrame: Boolean, replyProxy: JavaScriptReplyProxy) {
-            if (!isMainFrame || sourceOrigin.toString() != WebAssets.ORIGIN || closed) return
-            val req = try { JSONObject(message.data ?: return) } catch (_: Exception) { return }
-            val id = req.optInt("id", -1)
-            val a = req.optJSONObject("a") ?: JSONObject()
-            val name = req.optString("m")
-            if (name == "subs.autoDone") { finish?.invoke(); return }
-            io.execute {
-                val answer = JSONObject().put("id", id)
-                try {
-                    val r: Any? = when (name) {
-                        "store.read" -> store.read(a.getString("name"))
-                        "net.fetch" -> SubFetch.fetch(ctx, a)
-                        "net.preresolve" -> SubFetch.preResolve(a)
-                        "vpn.connected" -> VpnState.current.phase == VpnState.Phase.CONNECTED
-                        "logs.add" -> { Logs.add(ctx, a.optString("level", "info"), "Best", a.optString("text").take(400)); true }
-                        "subs.save" -> save(a)
-                        else -> throw IllegalArgumentException("UNKNOWN_METHOD")
-                    }
-                    answer.put("ok", true).put("r", r ?: JSONObject.NULL)
-                } catch (e: Exception) {
-                    answer.put("ok", false).put("e", codeOf(e))
-                }
-                main.post { if (!closed) replyProxy.postMessage(answer.toString()) }
-            }
-        }
-
-        /** All three lists together, and never once Best's own page has opened: it has read them already. */
-        private fun save(a: JSONObject): Boolean = synchronized(lock) {
-            if (pageActive) throw IllegalStateException("BUSY")
-            for (n in listOf("servers", "ui", "subs")) store.write(n, a.getString(n))
-            true
-        }
-
-        fun close() {
-            if (closed) return
-            closed = true
-            io.shutdownNow()
-            web.stopLoading()
-            web.destroy()
-        }
-    }
 
     companion object {
         private const val JOB = 41
@@ -128,6 +66,7 @@ class SubsJob : JobService() {
         /** Before the window's page reads the lists. */
         fun pageOpened(ctx: Context) {
             finish?.invoke()
+            Switcher.pageChanged()
             synchronized(lock) { pageActive = true }
             val app = ctx.applicationContext
             Thread { sync(app) }.start() // after a force stop Android has forgotten the job
@@ -137,7 +76,28 @@ class SubsJob : JobService() {
             if (bridge == null || page !== bridge) return // a newer window has taken over
             page = null
             finish?.invoke()
+            Switcher.pageChanged()
             synchronized(lock) { pageActive = false }
+        }
+
+        /** All three lists together, and never once Best's own page has opened: it has read them already. */
+        internal fun save(store: Store, a: JSONObject): Boolean = synchronized(lock) {
+            if (pageActive) throw IllegalStateException("BUSY")
+            for (n in listOf("servers", "ui", "subs")) store.write(n, a.getString(n))
+            true
+        }
+
+        /** Best has moved to this config while its page is closed: chosen in the list too. */
+        fun choose(ctx: Context, id: String) {
+            val app = ctx.applicationContext
+            Thread {
+                synchronized(lock) {
+                    if (!pageActive) try {
+                        val store = Store(app)
+                        store.write("ui", JSONObject(store.read("ui") ?: "{}").put("selected", id).toString())
+                    } catch (_: Exception) { }
+                }
+            }.start()
         }
 
         /** The window's page has updated what was due. */

@@ -82,7 +82,7 @@ const DEFAULT_SETTINGS = Object.freeze({
   testInsecure: false, // delay / speed / UDP tests of unencrypted servers at internet addresses
   proxyMode: 'off',
   lastOnMode: 'on',
-  autoSwitch: true, // Windows and macOS: the server stops answering → move to a working one of the same subscription
+  autoSwitch: true, // the server stops answering → move to a working one of the same subscription
   proxyAsked: false, // the first working connection offers to turn the system proxy on, once
   tun: false,
 });

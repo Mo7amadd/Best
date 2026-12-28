@@ -11,6 +11,8 @@ import { createUpdates } from './updates.js';
 import { createMore } from './more.js';
 import { createOvpn, openQuestions } from './ovpn.js';
 import { sheetDrag } from './sheetdrag.js';
+import { fillUi, phoneRegion, serverIps, sessionFor } from './session.js';
+import { look } from './switch.js';
 import { NOTICES } from './notices.js';
 import { startRemote } from './tv.js';
 
@@ -75,35 +77,9 @@ async function load() {
   S.routing = Core.settings.sanitizeRouting(routing || {});
   S.servers = cleanServers(servers);
   S.subs = cleanSubs(subs);
-  if (ui && typeof ui === 'object') {
-    S.ui.selected = typeof ui.selected === 'string' ? ui.selected : '';
-    S.ui.tab = typeof ui.tab === 'string' ? ui.tab : 'all';
-    S.ui.glass = ui.glass !== false;
-    // Picked by the user (an older "off" counts as picked); otherwise it follows the phone.
-    S.ui.glassSet = ui.glassSet === true || ui.glass === false;
-    S.ui.sortFast = ui.sortFast === true;
-    S.ui.appMode = ['all', 'include', 'exclude'].includes(ui.appMode) ? ui.appMode : 'all';
-    S.ui.apps = Array.isArray(ui.apps) ? ui.apps.filter((p) => typeof p === 'string' && /^[A-Za-z][\w.]{1,254}$/.test(p)).slice(0, 500) : [];
-    S.ui.metric = ['speed', 'udp', 'all'].includes(ui.metric) ? ui.metric : 'delay';
-    S.ui.updBeta = ui.updBeta === true;
-    S.ui.updAuto = ui.updAuto !== false;
-    S.ui.updWifi = ui.updWifi !== false;
-    S.ui.updLast = Number(ui.updLast) || 0;
-    S.ui.logConnections = ui.logConnections === true;
-    S.ui.mode = ui.mode === 'proxy' ? 'proxy' : 'vpn';
-    for (const k of ['bootConnect', 'allowTasker', 'fakeDns', 'preferIpv6', 'autoTest', 'autoDelete']) S.ui[k] = ui[k] === true;
-    S.ui.vpnMtu = Number.isInteger(ui.vpnMtu) && ui.vpnMtu >= 1280 && ui.vpnMtu <= 9000 ? ui.vpnMtu : 1500;
-    S.ui.listView = ui.listView === 'grid' ? 'grid' : 'list';
-    S.ui.hiddenSubs = Array.isArray(ui.hiddenSubs) ? ui.hiddenSubs.filter((id) => typeof id === 'string' && S.subs.some((x) => x.id === id)).slice(0, 100) : [];
-  }
+  fillUi(S.ui, ui, S.subs);
   // Glass blur costs memory and frames: off by itself on phones with little memory, until picked.
   if (!S.ui.glassSet) S.ui.glass = !S.info.lowEnd;
-}
-
-/** The phone's region ("ir", "ru"…), used for "my country" when none is chosen. */
-function phoneRegion() {
-  const m = /[-_]([A-Za-z]{2})\b/.exec(String(S.info.locale || ''));
-  return m ? m[1].toLowerCase() : '';
 }
 
 function countryName(cc) {
@@ -116,13 +92,13 @@ let reconnectTimer = 0;
 function applyToConnection() {
   clearTimeout(reconnectTimer);
   if (S.vpn.phase !== 'connected') return;
-  reconnectTimer = setTimeout(() => { if (S.vpn.phase === 'connected') connect(); }, 700);
+  reconnectTimer = setTimeout(() => { if (S.vpn.phase === 'connected') connect('auto'); }, 700);
 }
 
 /** Starts a running connection again at once (its config or routing data changed). */
 function reconnect() {
   clearTimeout(reconnectTimer);
-  if (S.vpn.phase === 'connected') connect();
+  if (S.vpn.phase === 'connected') connect('auto');
 }
 
 // ------------------------------------------------------------------ helpers
@@ -235,54 +211,28 @@ let connectedId = '';
 let noIpv6 = '';
 let ipv6Seq = 0;
 
-async function connect() {
+/** `by`: 'user' (chose this config just now) or 'auto' (the same one again, with new settings). */
+async function connect(by = 'user') {
   const server = selectedServer() || visibleServers()[0];
   if (!server) return showToast(t('selectFirst'), true);
   S.ui.selected = server.id;
   save('ui');
-  if (openQuestions(server)) return ovpn.askLogin(server, connect);
+  if (openQuestions(server)) return ovpn.askLogin(server, () => connect());
   connectedId = server.id;
   // "IPv6 through the VPN", unless this config turned out to have none: then IPv6 is refused
   // inside the tunnel for it (as with the option off), so apps use IPv4 at once.
   const ipv6 = Boolean(S.settings.tunIpv6) && noIpv6 !== server.id;
-  const settings = ipv6 === Boolean(S.settings.tunIpv6) ? S.settings : { ...S.settings, tunIpv6: false };
-  let built;
+  let session;
   try {
-    const loopbackPort = Core.xray.needsLoopback(server) ? 20000 + Math.floor(Math.random() * 30000) : 0;
-    const ctx = { servers: S.servers, subs: S.subs };
-    const ips = await serverIps(server);
-    built = Core.android.buildSession(server, settings, S.routing, {
-      loopbackPort, country: phoneRegion(), ips, ctx, sdk: Number(S.info.sdk) || 0,
-      mode: S.ui.mode, mtu: S.ui.vpnMtu, fakeDns: S.ui.fakeDns, preferIpv6: S.ui.preferIpv6, ext: S.geoExt,
-    });
+    session = await sessionFor(server, S, ipv6);
   } catch (e) {
     return showToast(errText(e.code || 'FAILED'), true);
   }
   try {
-    await call('vpn.start', {
-      config: JSON.stringify(built.xray),
-      singbox: built.singbox ? JSON.stringify(built.singbox) : null,
-      name: nameOf(server),
-      appMode: S.ui.apps.length ? S.ui.appMode : 'all',
-      apps: S.ui.apps,
-      ipv6,
-      logAccess: Boolean(S.ui.logConnections),
-      mode: S.ui.mode,
-      mtu: S.ui.vpnMtu,
-      text: { connected: t('connected'), connecting: t('connecting'), disconnect: t('disconnect') },
-    });
+    await call('vpn.start', { ...session, by });
   } catch (e) {
     showToast(errText(e.code), true);
   }
-}
-
-/** For configs sing-box opens: their server names, looked up by Android (see NativeBridge.resolve). */
-async function serverIps(server) {
-  const ctx = { servers: S.servers, subs: S.subs };
-  if (!Core.android.needsSingBox(server, S.settings, ctx)) return {};
-  const names = Core.android.serverNames(server, S.settings, ctx);
-  if (!names.length) return {};
-  try { return (await call('net.resolve', { names })) || {}; } catch { return {}; }
 }
 
 /**
@@ -304,7 +254,7 @@ async function guardIpv6() {
   noIpv6 = id;
   const s = S.servers.find((x) => x.id === id);
   showToast(t('ipv6Off', { d: s ? nameOf(s) : '' }));
-  connect();
+  connect('auto');
 }
 
 function toggleConnect() {
@@ -396,7 +346,7 @@ async function testAll(kind = 'real', only = null) {
     }
     let built;
     try {
-      built = Core.android.buildTestConfig(s, S.settings, await serverIps(s), { servers: S.servers, subs: S.subs });
+      built = Core.android.buildTestConfig(s, S.settings, await serverIps(s, S), { servers: S.servers, subs: S.subs });
     } catch (e) {
       if (e.code === 'SKIP') return undefined; // groups: their members are measured instead
       throw e;
@@ -1195,7 +1145,7 @@ const COUNTRIES = ['ir', 'ru', 'cn', 'tr', 'af', 'iq', 'ae', 'pk', 'in', 'by', '
 
 function viewRouting() {
   const p = activeProfile();
-  const cc = S.routing.country || phoneRegion();
+  const cc = S.routing.country || phoneRegion(S.info);
   const modes = [
     ['p-global', 'globe', t('modeGlobal'), t('modeGlobalHint')],
     ['p-local', 'routing', t('modeLocal'), t('modeLocalHint', { country: countryName(cc) || '—' })],
@@ -1367,6 +1317,8 @@ function viewSettings() {
         h('div', { class: 'item-main' }, t('ipv6'), h('small', null, t('ipv6Hint'))), sw(S.settings.tunIpv6)),
       h('button', { class: 'item', onClick: () => setUi({ bootConnect: !S.ui.bootConnect }) },
         h('div', { class: 'item-main' }, t('bootConnect'), h('small', null, t('bootConnectHint'))), sw(S.ui.bootConnect)),
+      h('button', { class: 'item', onClick: () => setS({ autoSwitch: !S.settings.autoSwitch }) },
+        h('div', { class: 'item-main' }, t('autoSwitch'), h('small', null, t('autoSwitchHint'))), sw(S.settings.autoSwitch)),
       h('button', { class: 'item', onClick: () => setS({ showExitIp: !S.settings.showExitIp }) },
         h('div', { class: 'item-main' }, t('showExitIp'), h('small', null, t('showExitIpHint'))), sw(S.settings.showExitIp)),
       h('button', { class: 'item', onClick: toggleLan },
@@ -1524,7 +1476,7 @@ function viewSheet() {
       h('span', { class: 'item-main' }, label, code !== 'en' ? h('small', { lang: 'en' }, LANG_EN[code]) : null), h('span', { class: 'radio' }))))];
   } else if (sh.type === 'country') {
     title = t('myCountry');
-    const auto = phoneRegion();
+    const auto = phoneRegion(S.info);
     const row = (cc, label) => h('button', { class: `opt ${S.routing.country === cc ? 'on' : ''}`, 'data-key': cc || 'auto', onClick: () => { setRouting((r) => { r.country = cc; }); closeSheet(); } },
       h('span', { class: 'item-main' }, label), h('span', { class: 'radio' }));
     body = [h('div', { class: 'group', style: { padding: '6px' } },
@@ -1794,6 +1746,8 @@ function setVpn(v) {
   const was = S.vpn.phase;
   S.vpn = v;
   if (v.phase !== 'connected') S.exit = null;
+  // The connection may be older than this page, or on a server Best moved to by itself.
+  if (v.id && v.phase === 'connected') connectedId = v.id;
   if (v.phase === 'connected' && was !== 'connected') {
     S.vpnSince = Date.now() - (v.forMs || 0);
     S.spark = [];
@@ -1804,7 +1758,7 @@ function setVpn(v) {
   if (v.phase === 'error' && v.error) {
     const s = selectedServer();
     // The server refused the login: asked again at once, where the user just pressed "connect".
-    if (v.error === 'OVPN_AUTH_FAILED' && was === 'connecting' && s && s.protocol === 'openvpn' && s.id === connectedId) ovpn.askLogin(s, connect, true);
+    if (v.error === 'OVPN_AUTH_FAILED' && was === 'connecting' && s && s.protocol === 'openvpn' && s.id === connectedId) ovpn.askLogin(s, () => connect(), true);
     else showToast(errText(v.error), true);
   }
   render();
@@ -1823,6 +1777,23 @@ function tickConn() {
 }
 
 on('vpn.state', setVpn);
+/** The server in use stopped answering: this page finds another one and tells the service (see switch.js). */
+on('vpn.look', async (task) => {
+  const from = S.servers.find((s) => s.id === task.from);
+  if (from && !task.round) showToast(t('switchLooking', { d: nameOf(from) }), true);
+  const r = await look(task, S, {
+    delays: S.delays,
+    note: (a, b) => (document.hidden ? t('switchMoved', { d: nameOf(a), to: nameOf(b) }) : ''),
+    ipv6: Boolean(S.settings.tunIpv6),
+  }).catch(() => null);
+  if (!r) return;
+  if (r.result === 'moved') {
+    S.ui.selected = r.to.id;
+    connectedId = r.to.id;
+    save('ui');
+    showToast(t('switchMoved', { d: nameOf(r.from), to: nameOf(r.to) }));
+  } else if (r.result === 'none' && !task.round) showToast(t('switchNone'), true);
+});
 on('vpn.traffic', (d) => {
   S.traffic = { up: d.up || 0, down: d.down || 0 };
   S.spark.push(d.down || 0);

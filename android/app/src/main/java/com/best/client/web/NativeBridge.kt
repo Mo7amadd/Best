@@ -22,6 +22,7 @@ import com.best.client.BuildConfig
 import com.best.client.MainActivity
 import com.best.client.data.Store
 import com.best.client.net.Fetcher
+import com.best.client.net.Measure
 import com.best.client.net.Probe
 import com.best.client.scan.QrCodes
 import com.best.client.scan.ScanActivity
@@ -100,6 +101,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         "intent.link" to { _, r -> r.send(pendingLink.also { pendingLink = null }, null) },
         "net.lanIp" to { _, r -> background(r) { lanAddress() } },
         "vpn.start" to ::startVpn,
+        "vpn.looked" to { a, r -> r.send(com.best.client.vpn.Switcher.looked(a), null) },
         "vpn.stop" to { _, r -> BestVpnService.stop(activity); r.send(true, null) },
         "vpn.state" to { _, r -> r.send(stateJson(VpnState.current), null) },
         "core.delay" to ::delay,
@@ -280,6 +282,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
     private fun stateJson(s: VpnState.Snapshot) = JSONObject()
         .put("phase", s.phase.name.lowercase())
         .put("name", s.name)
+        .put("id", s.id)
         .put("forMs", s.connectedForMs)
         .put("error", s.error ?: JSONObject.NULL)
 
@@ -288,7 +291,7 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         activity.requestVpn { granted ->
             if (!granted) return@requestVpn r.send(null, "VPN_DENIED")
             try {
-                BestVpnService.start(activity, session)
+                BestVpnService.start(activity, session, byUser = a.optString("by") != "auto")
                 // Asked only after the VPN permission, so two system dialogs never stack up.
                 activity.requestNotifications()
                 r.send(true, null)
@@ -298,50 +301,9 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         }
     }
 
-    private fun delay(a: JSONObject, r: Reply) {
-        val config = a.getString("config")
-        require(config.length <= MAX_CONFIG) { "TOO_LARGE" }
-        JSONObject(config)
-        val url = a.optString("url").ifBlank { DEFAULT_TEST_URL }
-        require(url.startsWith("https://") || url.startsWith("http://")) { "BAD_URL" }
-        val core = coreOf(a)
-        // The quick in-process check drops inbounds; a config that needs its own (the local
-        // forwarder of an unencrypted server) runs in a short-lived full core instead.
-        val withInbounds = (JSONObject(config).optJSONArray("inbounds")?.length() ?: 0) > 0
-        val timeout = a.optInt("timeout", 6000).coerceIn(1000, 15_000)
-        tests.execute {
-            val result = try {
-                val ms = when {
-                    core != "xray" -> Probe.delay(activity, core, config, url, timeout)
-                    withInbounds -> Probe.delay(activity, "xray", config, url, timeout)
-                    else -> Libv2ray.measureOutboundDelay(config, url)
-                }
-                JSONObject().put("ms", ms).apply { if (ms <= 0) put("error", "failed") }
-            } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "delay", e)
-                JSONObject().put("ms", -1).put("error", reasonOf(e))
-            }
-            r.send(result, null)
-        }
-    }
+    private fun delay(a: JSONObject, r: Reply) = on(tests, r) { Measure.delay(activity, a) }
 
-    /** Time to open a TCP connection to the server (name lookup not counted), with the reason when it fails. */
-    private fun tcping(a: JSONObject, r: Reply) {
-        val host = a.getString("host")
-        val port = a.getInt("port")
-        require(host.length in 1..253 && port in 1..65535) { "BAD_ARGUMENTS" }
-        val timeout = a.optInt("timeout", 5000).coerceIn(500, 10_000)
-        checks.execute {
-            var why = ""
-            val ms = try {
-                com.best.client.net.Reach.open(host, port, timeout)
-            } catch (e: Exception) {
-                why = reasonOf(e)
-                -1L
-            }
-            r.send(JSONObject().put("ms", ms).apply { if (why.isNotEmpty()) put("error", why) }, null)
-        }
-    }
+    private fun tcping(a: JSONObject, r: Reply) = on(checks, r) { Measure.tcping(a) }
 
     private fun fetch(a: JSONObject, r: Reply) = background(r) { SubFetch.fetch(activity, a) }
 
@@ -439,34 +401,10 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         }
     }
 
-    /** Why a test failed, short and readable, for the Logs page (never an address of the phone). */
-    private fun reasonOf(e: Throwable): String = when (e) {
-        is java.net.SocketTimeoutException -> "timeout"
-        is java.net.ConnectException -> "connection refused"
-        is java.net.UnknownHostException -> "name not found"
-        is java.net.NoRouteToHostException -> "host unreachable"
-        is javax.net.ssl.SSLException -> "TLS: ${e.message ?: e.javaClass.simpleName}"
-        else -> e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-    }.lineSequence().first().take(120)
+    private fun reasonOf(e: Throwable) = Measure.reasonOf(e)
+    private fun coreOf(a: JSONObject) = Measure.coreOf(a)
 
-    private fun coreOf(a: JSONObject) = a.optString("core").takeIf { it == "singbox" || it == "live" } ?: "xray"
-
-    /**
-     * Addresses of server names, looked up by Android (its own DNS settings, Private DNS too) so
-     * sing-box never has to find a DNS server by itself.
-     */
-    private fun resolve(a: JSONObject, r: Reply) {
-        val arr = a.getJSONArray("names")
-        val names = (0 until minOf(arr.length(), 24)).map { arr.getString(it).lowercase() }.filter { NAME.matches(it) }
-        background(r) {
-            val out = JSONObject()
-            for (n in names) {
-                val ips = try { java.net.InetAddress.getAllByName(n).mapNotNull { it.hostAddress }.distinct().take(8) } catch (_: Exception) { emptyList() }
-                if (ips.isNotEmpty()) out.put(n, JSONArray(ips))
-            }
-            out
-        }
-    }
+    private fun resolve(a: JSONObject, r: Reply) = background(r) { Measure.resolve(a) }
 
     /**
      * One server name of a subscription, looked up with the resolver chosen for it ("Pre-resolve
@@ -649,8 +587,10 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
 
     // ---------------------------------------------------------------- plumbing
 
-    private fun background(r: Reply, work: () -> Any?) {
-        io.execute {
+    private fun background(r: Reply, work: () -> Any?) = on(io, r, work)
+
+    private fun on(line: ExecutorService, r: Reply, work: () -> Any?) {
+        line.execute {
             try {
                 r.send(work(), null)
             } catch (e: Exception) {
@@ -676,7 +616,6 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         private const val MAX_APPS = 600
         private const val TEST_THREADS = 32 // how many run at a time is the page's choice (Settings › Tests)
         private const val CHECK_THREADS = 32
-        private const val DEFAULT_TEST_URL = "https://www.gstatic.com/generate_204"
         private const val DEFAULT_SPEED_URL = "https://speed.cloudflare.com/__down?bytes=25000000"
         private const val MAX_FILE = 8 * 1024 * 1024
         private const val MAX_BACKUP = 50 * 1024 * 1024
@@ -684,7 +623,6 @@ class NativeBridge(private val activity: MainActivity) : WebViewCompat.WebMessag
         private const val MAX_GEO = 160L * 1024 * 1024
         private val APK_NAME = Regex("^Best-android-v[0-9A-Za-z._+-]{1,40}\\.apk$")
         private val UDP_TARGET = Regex("^\\[?([A-Za-z0-9.:-]{1,253})]?:(\\d{1,5})$")
-        private val NAME = Regex("^[a-z0-9.-]{1,253}$")
         private val GEO_REPOS = setOf("v2fly/geoip", "v2fly/domain-list-community", "Chocolate4U/Iran-v2ray-rules", "runetfreedom/russia-v2ray-rules-dat")
         private val OPEN_HOSTS = setOf("github.com")
     }
