@@ -168,6 +168,7 @@ const PATHS = {
   play: ['M7 4l13 8-13 8z'],
   check: ['M5 12l5 5 9-10'],
   alert: ['M12 3l10 18H2L12 3z', 'M12 10v4M12 17h.01'],
+  chat: ['M4 5h16v11H10l-5 4v-4H4z'],
   info: ['circle:12,12,9', 'M12 11v6M12 7.5h.01'],
   sidebar: ['M4 5h16v14H4z', 'M9 5v14'],
   cpu: ['M6 6h12v12H6z', 'M10 10h4v4h-4z', 'M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3'],

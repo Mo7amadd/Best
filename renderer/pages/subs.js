@@ -3,7 +3,7 @@
 import { h, icon, button, toggle, drawer, field, input, select, confirmDialog, toast, ltr } from '../dom.js';
 import { t, num, locale } from '../i18n.js';
 import { S, ui, api, run, render, formatBytes, go, localSet } from '../app.js';
-import { subExpiry, subKnown, subLinks, subNotices, subToast, subUsageBar } from './servers.js';
+import { subExpiry, subKnown, subNotices, subToast, subUsageBar } from './servers.js';
 import { plain } from '../errors.js';
 import { sortable } from '../drag.js';
 
@@ -134,8 +134,11 @@ function usageCell(sub) {
     subUsageBar(sub));
 }
 
+/** Support and the page of the panel, next to the name; only the icon where there is little room. */
+const panelLink = (sub, which, label, ic, url) => h('button', { type: 'button', class: 'sb-link', title: `${label}\n${url}`, 'aria-label': label, onClick: () => api.openSubLink(sub.id, which) },
+  icon(ic, 13), h('span', null, label));
+
 function subRow(sub) {
-  const links = subLinks(sub, { variant: '' }).filter(Boolean);
   const count = S.servers.filter((s) => s.subId === sub.id).length;
   const end = (sub.info || {}).expire;
   let host = '';
@@ -147,8 +150,10 @@ function subRow(sub) {
   return h('article', { class: `sb-row ${sub.enabled ? '' : 'off'}`, 'data-key': sub.id, onDblclick: (e) => { if (!e.target.closest('button')) openSubEditor(sub.id); },
     ...sortable({ group: 'subs', id: sub.id, axis: 'y', onMove: (from, to, after) => run(() => api.moveSub(from, to, after)) }) },
   h('div', { class: 'sb-main' },
-    h('span', { class: 'rt-tile sb-letter', 'aria-hidden': 'true' }, [...new Intl.Segmenter().segment(sub.name.trim() || '?')][0].segment.toUpperCase()),
-    h('div', { class: 'rt-txt' }, h('b', null, h('bdi', null, sub.name)),
+    h('div', { class: 'rt-txt' },
+      h('div', { class: 'sb-name' }, h('b', { title: sub.name }, h('bdi', null, sub.name)),
+        sub.supportUrl ? panelLink(sub, 'support', t('sub_support'), 'chat', sub.supportUrl) : null,
+        sub.webPageUrl ? panelLink(sub, 'web', t('sub_webPage'), 'globe', sub.webPageUrl) : null),
       h('span', { class: 'sb-under' }, h('button', { type: 'button', class: 'sb-count', onClick: showServers }, t('subs_servers', { n: num(count) })), h('bdi', { class: 'sb-host', dir: 'ltr', title: host }, host))),
     usageCell(sub),
     pair(end ? 'sb-end' : 'sb-end none', end ? subExpiry(sub) : t('subs_noEnd'), end ? t(end * 1000 < Date.now() ? 'subs_since' : 'subs_until', { date: day }) : ''),
@@ -160,7 +165,6 @@ function subRow(sub) {
       h('button', { type: 'button', class: 'icon-btn sm', title: t('edit'), 'aria-label': t('edit'), onClick: () => openSubEditor(sub.id) }, icon('edit', 15)),
       h('button', { type: 'button', class: 'icon-btn sm', title: t('delete'), 'aria-label': t('delete'), onClick: () => removeSub(sub) }, icon('trash', 15)))),
   sub.error ? h('div', { class: 'sb-note bad' }, plain(sub.error)) : null,
-  links.length ? h('div', { class: 'sb-note' }, links) : null,
   subNotices(sub));
 }
 

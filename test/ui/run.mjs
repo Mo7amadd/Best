@@ -1008,7 +1008,7 @@ try {
       const m = await import(new URL('app.js', document.baseURI).href); const now = Date.now(); window.__subs = m.S.subs; window.__servers = m.S.servers;
       const sub = (id, x) => ({ id, name: id, url: 'https://' + id + '.example/s', enabled: true, lastUpdate: now - 2 * 36e5, autoUpdateHours: 0, info: null, ...x });
       m.S.servers = [{ id: 'q1', subId: 'nova', remark: 'q', protocol: 'vless', address: 'a.example', port: 443 }];
-      m.S.subs = [sub('nova', { info: { upload: 0, download: 90 * 2 ** 30, total: 100 * 2 ** 30, expire: Math.round(now / 1000) + 5 * 86400 } }), sub('free', { info: { upload: 0, download: 2 ** 30, total: 0, expire: 0 } }), sub('broken', { error: 'HTTP 403', lastUpdate: 0 })];
+      m.S.subs = [sub('nova', { info: { upload: 0, download: 90 * 2 ** 30, total: 100 * 2 ** 30, expire: Math.round(now / 1000) + 5 * 86400 } }), sub('free', { supportUrl: 'https://t.me/x', info: { upload: 0, download: 2 ** 30, total: 0, expire: 0 } }), sub('broken', { error: 'HTTP 403', lastUpdate: 0 })];
       [...document.querySelectorAll('aside .nav-btn')][1].click(); m.render(); })()`); await wait(400);
     const rows = await ev(`[...document.querySelectorAll('.sb-row')].map((r) => ({ text: r.innerText.replace(/[\\u2066-\\u2069]/g, ''), bar: (r.querySelector('.usage-bar') || {}).className || '', bad: Boolean(r.querySelector('.sb-note.bad')), draggable: r.draggable }))`);
     assert(rows.length === 3 && rows.every((r) => r.draggable), JSON.stringify(rows));
@@ -1023,6 +1023,8 @@ try {
     await ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); m.S.subs = window.__subs; m.S.servers = window.__servers; m.ui.group = 'all'; m.render(); })()`); await wait(300);
   });
 
+    const tall = await ev(`[...document.querySelectorAll('.sb-row')].slice(0, 2).map((r) => Math.round(r.getBoundingClientRect().height))`);
+    assert(await ev(`document.querySelectorAll('.sb-row')[1].querySelectorAll('.sb-name .sb-link').length === 1`) && Math.abs(tall[0] - tall[1]) <= 2, `support makes the row higher: ${tall}`);
   await check('updates page: one sentence on top, a row only for what needs something; lists renew themselves; the rest is behind the names', async () => {
     const n = await ev(`[...document.querySelectorAll('aside .nav .nav-btn')].findIndex((b) => /به‌روزرسانی/.test(b.textContent))`);
     await ev(`[...document.querySelectorAll('aside .nav .nav-btn')][${n}].click()`); await wait(300);
