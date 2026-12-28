@@ -788,13 +788,26 @@ try {
       if (!pos) break;
       const key = await ev(`window.__key(window.__list(${JSON.stringify(sel)})[${i}]) || '#${i}'`);
       const state = () => ev(`(() => { const all = [...window.__list(${JSON.stringify(sel)})]; const b = all.find((x) => window.__key(x) === ${JSON.stringify(key)}) || all[${i}]; return b ? b.getAttribute('aria-checked') : null; })()`);
+      const place = () => ev(`(() => { const all = [...window.__list(${JSON.stringify(sel)})]; const x = all.find((y) => window.__key(y) === ${JSON.stringify(key)}) || all[${i}]; if (!x) return null; x.scrollIntoView({ block: 'center' }); const r = x.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`);
+      // A row that comes or goes above (Updates page) can move the switch away under the click:
+      // pressed again then, and only then.
+      const press = async (from) => {
+        const at = await place();
+        if (!at) return null;
+        await click(at[0], at[1]); await wait(200);
+        const now = await state();
+        const moved = now === from && await place();
+        if (!moved || (moved[0] === at[0] && moved[1] === at[1])) return now;
+        await wait(1000);
+        const settled = await place();
+        if (!settled || (await state()) !== from) return state();
+        await click(settled[0], settled[1]); await wait(200);
+        return state();
+      };
       const a = await state();
-      await click(pos[0], pos[1]); await wait(200);
-      const b = await state();
-      const pos2 = await ev(`(() => { const all = [...window.__list(${JSON.stringify(sel)})]; const x = all.find((y) => window.__key(y) === ${JSON.stringify(key)}) || all[${i}]; if (!x) return null; x.scrollIntoView({ block: 'center' }); const r = x.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`);
-      if (!pos2) { bad.push(`${where} › switch ${key}: gone after one click`); continue; }
-      await click(pos2[0], pos2[1]); await wait(200);
-      const c = await state();
+      const b = await press(a);
+      const c = await press(b);
+      if (c === null) { bad.push(`${where} › switch ${key}: gone after one click`); continue; }
       if (b === a || c !== a) bad.push(`${where} › switch ${key}: ${a} → ${b} → ${c}`);
     }
     // choice buttons: press one that is not pressed
@@ -935,6 +948,8 @@ try {
     const pick = async (i) => { await ev(`document.querySelectorAll('.menu .menu-item')[${i}].click()`); await wait(400); await draw(); await wait(200); };
     const open = () => ev(`[...document.querySelectorAll('#conn-body .crow')].find((r) => /youtube/.test(r.textContent)).querySelector('.icon-btn').click()`);
     await draw(); await ev(`[...document.querySelectorAll('aside .nav .nav-btn')][${n}].click()`); await wait(300);
+    // the check of every choice leaves this page on its other view
+    await ev(`document.querySelector('.page-title .seg button, .page-title [role="radio"], .page-title button').click()`); await wait(200);
     const had = await rules();
     const colors = await ev(`[...document.querySelectorAll('#conn-body .pill')].map((p) => getComputedStyle(p).color)`);
     assert(colors.length === 2 && colors[0] !== colors[1], `route colours: ${colors.join(' / ')}`);
