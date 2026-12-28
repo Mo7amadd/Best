@@ -348,6 +348,14 @@ const fa = {
   upd_reconnects: 'اتصال یک لحظه قطع و دوباره وصل می‌شود',
   upd_restarts: 'Best بسته و دوباره باز می‌شود',
   upd_geoCn_d: 'فهرست خیلی کامل‌تر سایت‌های چین (اختیاری، حدود ۱۳ مگابایت)',
+  cn_always_proxy: '{site}: همیشه از تونل',
+  cn_always_direct: '{site}: همیشه مستقیم',
+  cn_always_block: '{site}: همیشه مسدود',
+  cn_ruleRemove: 'حذف قانون این سایت',
+  cn_ruleSaved: 'قانون {site} در «{profile}» ذخیره شد',
+  cn_ruleGone: 'قانون {site} از «{profile}» حذف شد',
+  cn_routeSite: 'مسیر این سایت',
+  cn_copyHost: 'کپی آدرس',
 };
 
 const en = {
@@ -686,6 +694,14 @@ const en = {
   upd_reconnects: 'The connection drops for a moment and comes back',
   upd_restarts: 'Best closes and opens again',
   upd_geoCn_d: 'A far more complete list of Chinese sites (optional, about 13 MB)',
+  cn_always_proxy: '{site}: always through the tunnel',
+  cn_always_direct: '{site}: always direct',
+  cn_always_block: '{site}: always blocked',
+  cn_ruleRemove: 'Remove this site’s rule',
+  cn_ruleSaved: 'Rule for {site} saved in “{profile}”',
+  cn_ruleGone: 'Rule for {site} removed from “{profile}”',
+  cn_routeSite: 'Route of this site',
+  cn_copyHost: 'Copy address',
 };
 
 const ru = {
@@ -1024,6 +1040,14 @@ const ru = {
   upd_reconnects: 'Подключение прервётся на мгновение и восстановится',
   upd_restarts: 'Best закроется и откроется снова',
   upd_geoCn_d: 'Гораздо более полный список китайских сайтов (необязательно, около 13 МБ)',
+  cn_always_proxy: '{site}: всегда через туннель',
+  cn_always_direct: '{site}: всегда напрямую',
+  cn_always_block: '{site}: всегда блокировать',
+  cn_ruleRemove: 'Удалить правило для этого сайта',
+  cn_ruleSaved: 'Правило для {site} сохранено в «{profile}»',
+  cn_ruleGone: 'Правило для {site} удалено из «{profile}»',
+  cn_routeSite: 'Маршрут этого сайта',
+  cn_copyHost: 'Копировать адрес',
 };
 
 const zh = {
@@ -1885,6 +1909,14 @@ const zh = {
   upd_reconnects: '连接会短暂中断后自动恢复',
   upd_restarts: 'Best 会关闭并重新打开',
   upd_geoCn_d: '更完整的中国网站列表（可选，约 13 MB）',
+  cn_always_proxy: '{site}：始终走隧道',
+  cn_always_direct: '{site}：始终直连',
+  cn_always_block: '{site}：始终拦截',
+  cn_ruleRemove: '删除此网站的规则',
+  cn_ruleSaved: '{site} 的规则已保存到“{profile}”',
+  cn_ruleGone: '已从“{profile}”中删除 {site} 的规则',
+  cn_routeSite: '此网站的路由',
+  cn_copyHost: '复制地址',
 };
 
 const DICTS = { fa, en, ru, zh };

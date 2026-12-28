@@ -721,7 +721,16 @@ export function subExpiry(sub) {
   const end = (sub.info || {}).expire;
   if (!end) return t('never');
   const days = Math.ceil((end * 1000 - Date.now()) / 86400000);
-  return days < 0 ? t('expired') : t('daysLeft', { n: num(days) });
+  return h('span', { class: days <= 1 ? 'tone-out' : days <= 3 ? 'tone-low' : '' }, days < 0 ? t('expired') : t('daysLeft', { n: num(days) }));
+}
+
+/** How much of the traffic is used; the colour changes when it is about to run out. */
+export function subUsageBar(sub) {
+  const i = sub.info || {};
+  if (!subKnown(sub)) return h('span', { class: 'usage-bar' });
+  if (!i.total) return h('span', { class: 'usage-bar unlimited', title: t('unlimited') }, h('span'));
+  const part = ((i.upload || 0) + (i.download || 0)) / i.total;
+  return h('span', { class: `usage-bar ${part >= 0.95 ? 'out' : part >= 0.8 ? 'low' : ''}` }, h('span', { style: { width: `${Math.min(100, part * 100)}%` } }));
 }
 
 function subInfo(sub) {
@@ -731,9 +740,9 @@ function subInfo(sub) {
     h('b', null, sub.name),
     h('span', { class: 'usage' }, `${t('traffic')}: `,
       !subKnown(sub) ? '—' : i.total
-        ? [h('span', { class: 'usage-bar' }, h('span', { style: { width: `${Math.min(100, (used / i.total) * 100)}%` } })), ltr(`${formatBytes(used)} / ${formatBytes(i.total)}`)]
-        : [h('span', { class: 'usage-bar unlimited', title: t('unlimited') }, h('span')), ltr(`${formatBytes(used)} / ∞`)]),
-    h('span', null, `${t('expires')}: ${subExpiry(sub)}`),
+        ? [subUsageBar(sub), ltr(`${formatBytes(used)} / ${formatBytes(i.total)}`)]
+        : [subUsageBar(sub), ltr(`${formatBytes(used)} / ∞`)]),
+    h('span', null, `${t('expires')}: `, subExpiry(sub)),
     ...(sub.notice ? [] : (sub.infoNodes || []).slice(0, 3).map((n) => h('span', { class: 'dim' }, n))),
     h('span', { class: 'grow' }),
     ...subLinks(sub)),

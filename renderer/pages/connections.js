@@ -3,10 +3,12 @@
 // the destinations from its log instead (see destinations.js).
 // The page has a second view, Usage (see usage.js).
 
-import { h, icon, button, segmented, toast } from '../dom.js';
+import { h, icon, button, segmented, toast, mount, showMenu } from '../dom.js';
 import { t, num } from '../i18n.js';
 import { S, ui, api, run, render, formatBytes, coreUp } from '../app.js';
 import { destinations } from '../destinations.js';
+import { siteOf, siteRoute, withSiteRule } from '../site-rules.js';
+import { profileName } from './routing.js';
 import { renderUsage, leaveUsage } from './usage.js';
 
 const view = { tab: 'live', query: '', sort: 'start' };
@@ -28,18 +30,44 @@ function rows() {
   return list.slice(0, 500);
 }
 
-const routePill = (route) => h('span', { class: `pill ${{ direct: 'soft', block: '', proxy: 'accent' }[route]}` }, t(`cn_${route}`));
+const routePill = (route) => h('span', { class: `pill soft out-${route}` }, t(`cn_${route}`));
+
+/** "This site always …": one click makes (or changes) its rule in the routing profile in use. */
+function routeMenu(at, host) {
+  const profile = S.routing.profiles.find((p) => p.id === S.routing.activeId);
+  const server = S.servers.find((s) => s.id === S.core.serverId);
+  const target = siteOf(host);
+  const now = siteRoute(profile.rules, target);
+  const site = `\u2068${target.site}\u2069`;
+  const set = async (route) => {
+    const profiles = S.routing.profiles.map((p) => (p.id === profile.id ? { ...p, rules: withSiteRule(p.rules, target, route) } : p));
+    if (await run(() => api.setRouting({ profiles }).then(() => true))) {
+      toast(t(route ? 'cn_ruleSaved' : 'cn_ruleGone', { site, profile: profileName(profile) }), 'success');
+    }
+  };
+  showMenu(at, [
+    // a full config of the user's own brings its own routing: rules made here would do nothing
+    ...(server && server.protocol === 'custom' ? [] : [
+      ...['proxy', 'direct', 'block'].map((route) => ({ label: t(`cn_always_${route}`, { site }), icon: now === route ? 'check' : null, checked: now === route, onClick: () => set(route) })),
+      ...(now ? [{ label: t('cn_ruleRemove'), icon: 'trash', onClick: () => set('') }] : []),
+      'sep']),
+    { label: t('cn_copyHost'), icon: 'copy', onClick: async () => { await api.copy(host); toast(t('copied'), 'success'); } },
+  ]);
+}
+const rowMenu = (host) => ({ onContextmenu: (e) => { e.preventDefault(); routeMenu({ x: e.clientX, y: e.clientY }, host); } });
+const moreButton = (host) => h('button', { type: 'button', class: 'icon-btn xs', title: t('cn_routeSite'), 'aria-label': t('cn_routeSite'), 'aria-haspopup': 'menu', onClick: (e) => routeMenu(e.currentTarget, host) }, icon('more', 14));
 
 const fromLog = () => S.core.core === 'xray';
 
 function destinationRow(d) {
   const address = `${d.host}:${d.port}`;
-  return h('div', { class: 'trow crow', role: 'row' },
+  return h('div', { class: 'trow crow', role: 'row', 'data-key': `${d.network}:${address}:${d.route}`, ...rowMenu(d.host) },
     h('span', { class: 'c-host', title: address }, h('bdi', { dir: 'ltr', class: 'mono' }, address)),
     h('span', { class: 'dim' }, d.network.toUpperCase()),
     h('span', { class: 'c-chain' }, routePill(d.route)),
     h('span', null, num(d.count)),
-    h('span', { class: 'mono dim' }, d.last));
+    h('span', { class: 'mono dim' }, d.last),
+    moreButton(d.host));
 }
 
 function row(c) {
@@ -47,14 +75,14 @@ function row(c) {
   const host = m.host || m.destinationIP || '?';
   const proc = (m.processPath || '').split(/[\\/]/).pop();
   const chain = (c.chains || []).slice().reverse().join(' → ').toLowerCase();
-  return h('div', { class: 'trow crow', role: 'row' },
+  return h('div', { class: 'trow crow', role: 'row', 'data-key': c.id, ...rowMenu(host) },
     h('span', { class: 'c-host', title: `${host}:${m.destinationPort}` }, h('bdi', { dir: 'ltr', class: 'mono' }, `${host}:${m.destinationPort}`), proc ? h('span', { class: 'dim' }, proc) : null),
     h('span', { class: 'dim' }, `${(m.network || '').toUpperCase()}`),
     h('span', { class: 'c-chain', title: `${c.rule || ''} ${c.rulePayload || ''}` }, routePill(chain.includes('direct') ? 'direct' : /block|reject/.test(chain) ? 'block' : 'proxy')),
     h('span', { class: 'mono' }, `↓ ${formatBytes(c.download)}`),
     h('span', { class: 'mono dim' }, `↑ ${formatBytes(c.upload)}`),
     h('span', { class: 'dim' }, duration(c.start)),
-    h('span', null, h('button', { type: 'button', class: 'icon-btn xs', title: t('cn_close'), 'aria-label': t('cn_close'), onClick: () => run(() => api.closeConnection(c.id)) }, icon('close', 13))));
+    h('span', { class: 'c-acts' }, moreButton(host), h('button', { type: 'button', class: 'icon-btn xs', title: t('cn_close'), 'aria-label': t('cn_close'), onClick: () => run(() => api.closeConnection(c.id)) }, icon('close', 13))));
 }
 
 /** Called for every update from the core (once a second while this page is open). */
@@ -64,7 +92,7 @@ export function paintConnections() {
   const all = fromLog() ? destinations(ui.logs) : ui.connections || [];
   const q = view.query.trim().toLowerCase();
   const list = !fromLog() ? rows().map(row) : all.filter((d) => `${d.host}:${d.port}`.toLowerCase().includes(q)).slice(0, 500).map(destinationRow);
-  body.replaceChildren(...(list.length ? list : [h('div', { class: 'empty' }, h('p', null, t('cn_none')))]));
+  mount(body, list.length ? list : h('div', { class: 'empty' }, h('p', null, t('cn_none'))));
   const c = document.getElementById('conn-count');
   if (c) c.textContent = countText(all.length);
 }
@@ -95,17 +123,17 @@ export function renderConnections() {
     return h('div', { class: 'page' }, head, h('section', { class: 'card card-pad' },
       h('div', { class: 'note' }, icon('info', 16), h('span', null, t('cn_notRunning')))));
   }
-  const search = h('input', { class: 'input', type: 'search', placeholder: t('cn_search'), value: view.query, 'data-keep': 'conn-search', onInput: (e) => { view.query = e.target.value; paintConnections(); } });
+  const search = h('input', { type: 'search', placeholder: t('cn_search'), value: view.query, 'data-keep': 'conn-search', onInput: (e) => { view.query = e.target.value; paintConnections(); } });
   const sortBtn = (k, label) => h('button', { type: 'button', class: `th-sort ${view.sort === k ? 'on' : ''}`, onClick: () => { view.sort = k; paintConnections(); } }, label);
   const body = h('div', { id: 'conn-body' });
   const page = h('div', { class: 'page', 'data-scroll': 'page-conn' }, head,
     xray ? h('div', { class: 'note' }, icon('info', 16), h('span', null, t(S.settings.logLevel === 'none' ? 'cn_xrayNoLog' : 'cn_xray'))) : null,
     h('section', { class: 'card servers' },
-      h('div', { class: 'toolbar' }, h('div', { class: 'grow' }, search)),
+      h('div', { class: 'servers-head' }, h('label', { class: 'search conn-search' }, icon('search', 16), h('span', { class: 'sr-only' }, t('cn_search')), search)),
       h('div', { class: 'table-wrap' }, h('div', { class: `table conn-table ${xray ? 'from-log' : ''}`, role: 'table' },
         h('div', { class: 'trow thead crow', role: 'row' },
           h('span', null, t('cn_host')), h('span', null, t('cn_net')), h('span', null, t('cn_route')),
-          xray ? [h('span', null, t('cn_times')), h('span', null, t('cn_last'))]
+          xray ? [h('span', null, t('cn_times')), h('span', null, t('cn_last')), h('span')]
             : [sortBtn('down', t('download')), sortBtn('up', t('upload')), sortBtn('start', t('cn_time')), h('span')]),
         body))));
   queueMicrotask(paintConnections);

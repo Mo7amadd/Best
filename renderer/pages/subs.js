@@ -3,7 +3,7 @@
 import { h, icon, button, toggle, drawer, field, input, select, confirmDialog, toast, ltr } from '../dom.js';
 import { t, num, locale } from '../i18n.js';
 import { S, ui, api, run, render, formatBytes, go, localSet } from '../app.js';
-import { subExpiry, subKnown, subLinks, subNotices, subToast } from './servers.js';
+import { subExpiry, subKnown, subLinks, subNotices, subToast, subUsageBar } from './servers.js';
 import { plain } from '../errors.js';
 import { sortable } from '../drag.js';
 
@@ -129,9 +129,7 @@ function subCard(sub) {
       h('div', null, t('expires'), h('b', null, subExpiry(sub))),
       h('div', null, t('subs_auto'), h('b', null, hours ? t('subs_everyHours', { n: num(hours) }) : t('subs_manual'))),
       h('div', { style: { gridColumn: '1 / -1' } }, t('subs_lastUpdate'), h('b', null, last))),
-    i.total
-      ? h('div', { class: 'usage-bar', style: { width: '100%' } }, h('span', { style: { width: `${Math.min(100, (used / i.total) * 100)}%` } }))
-      : h('div', { class: `usage-bar ${subKnown(sub) ? 'unlimited' : ''}`, style: { width: '100%' }, title: subKnown(sub) ? t('unlimited') : '' }, subKnown(sub) ? h('span') : null),
+    subUsageBar(sub),
     sub.error ? h('div', { class: 'sub-err' }, plain(sub.error)) : null,
     subNotices(sub),
     // The panel's support / web page links sit in the same row as the other buttons (before Delete).

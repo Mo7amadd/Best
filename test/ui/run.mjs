@@ -922,6 +922,51 @@ try {
     await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
   });
 
+  await check('connections: a right-click or the ⋯ button makes a rule for that site; choosing again changes it, and it can be removed', async () => {
+    const before = await ev(`best.getState().then((s) => JSON.stringify(s.routing))`);
+    const n = await ev(`[...document.querySelectorAll('aside .nav .nav-btn')].findIndex((b) => /اتصال‌ها/.test(b.textContent))`);
+    // rows as Xray's log gives them (no real connection)
+    const draw = () => ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href);
+      m.S.core = { ...m.S.core, running: true, core: 'xray', serverId: null };
+      m.ui.logs = [{ time: '10:00:00', source: 'xray', level: 'info', text: '→ tcp:www.youtube.com:443 [socks-in >> proxy]' }, { time: '10:00:01', source: 'xray', level: 'info', text: '→ tcp:ads.example.com:443 [socks-in -> block]' }];
+      m.render(); })()`);
+    const rules = () => ev(`best.getState().then((s) => s.routing.profiles.find((p) => p.id === s.routing.activeId).rules.map((r) => r.outbound + ' ' + r.domain.join()).join('|'))`);
+    const items = () => ev(`[...document.querySelectorAll('.menu .menu-item')].map((b) => b.textContent.replace(/[\u2068\u2069]/g, '') + (b.classList.contains('checked') ? '*' : ''))`);
+    const pick = async (i) => { await ev(`document.querySelectorAll('.menu .menu-item')[${i}].click()`); await wait(400); await draw(); await wait(200); };
+    const open = () => ev(`[...document.querySelectorAll('#conn-body .crow')].find((r) => /youtube/.test(r.textContent)).querySelector('.icon-btn').click()`);
+    await draw(); await ev(`[...document.querySelectorAll('aside .nav .nav-btn')][${n}].click()`); await wait(300);
+    const had = await rules();
+    const colors = await ev(`[...document.querySelectorAll('#conn-body .pill')].map((p) => getComputedStyle(p).color)`);
+    assert(colors.length === 2 && colors[0] !== colors[1], `route colours: ${colors.join(' / ')}`);
+    await ev(`[...document.querySelectorAll('#conn-body .crow')].find((r) => /youtube/.test(r.textContent)).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 }))`); await wait(150);
+    const first = await items();
+    assert(first.length === 4 && /youtube\.com/.test(first[0]) && !/www/.test(first[0]) && !first.some((x) => x.endsWith('*')), `menu: ${first.join(' / ')}`);
+    await pick(1);
+    assert((await rules()).startsWith('direct domain:youtube.com'), `after "direct": ${await rules()}`);
+    await open(); await wait(150);
+    assert((await items())[1].endsWith('*'), `chosen route is ticked: ${(await items()).join(' / ')}`);
+    await pick(2);
+    assert((await rules()).startsWith('block domain:youtube.com') && !/direct domain:youtube/.test(await rules()), `after "block": ${await rules()}`);
+    await open(); await wait(150); await pick(3);
+    assert((await rules()) === had, `after removing: ${await rules()}`);
+    assert(page.errors.length === 0, `errors: ${page.errors.slice(0, 2).join(' | ')}`);
+    await ev(`best.setRouting(${before})`);
+    await ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); Object.assign(m.S, await best.getState()); m.ui.logs = await best.getLogs(); m.render(); })()`);
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
+  });
+
+  await check('routing: the form for a new rule opens without an error; only saving it empty shows one', async () => {
+    const n = await ev(`[...document.querySelectorAll('aside .nav .nav-btn')].findIndex((b) => /مسیریابی/.test(b.textContent))`);
+    await ev(`[...document.querySelectorAll('aside .nav .nav-btn')][${n}].click()`); await wait(300);
+    await ev(`[...document.querySelectorAll('.page .btn.primary')].find((b) => /قانون جدید/.test(b.textContent)).click()`); await wait(400);
+    const shown = () => ev(`[...document.querySelectorAll('.drawer .ed-error')].some((e) => getComputedStyle(e).display !== 'none')`);
+    assert(!(await shown()), 'an error before anything was typed');
+    await ev(`document.querySelector('.drawer .btn.primary').click()`); await wait(200);
+    assert(await shown(), 'no error for an empty rule');
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(400);
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
+  });
+
   await check('updates page: one sentence on top, a row only for what needs something; lists renew themselves; the rest is behind the names', async () => {
     const n = await ev(`[...document.querySelectorAll('aside .nav .nav-btn')].findIndex((b) => /به‌روزرسانی/.test(b.textContent))`);
     await ev(`[...document.querySelectorAll('aside .nav .nav-btn')][${n}].click()`); await wait(300);
