@@ -934,6 +934,7 @@ try {
         xray: it('26.12.22', 'v26.12.22'), singbox: it('1.14.10', 'v1.14.12', { available: true, custom: true }), mihomo: it('', 'v1.19.36', { optional: true, installed: false }),
         geoip: it('202612050636', '202612050636', { list: true }), geosite: it('20261220130419', '20261228130419', { list: true, available: true }),
         geoIr: it('', '202612281338', { list: true, optional: true, installed: false }), geoRu: it('', '202612281211', { list: true, optional: true, installed: false }),
+        geoCn: it('', '202612281612', { list: true, optional: true, installed: false }),
       };
       m.S.settings = { ...m.S.settings, autoCheckUpdates: ${auto} };
       m.S.routing = { ...m.S.routing, country: 'ru' };
@@ -948,7 +949,7 @@ try {
     assert(/^1 /.test(s.head) && s.badge === '1' && s.all === 0, `automatic: ${JSON.stringify(s)}`);
     assert(s.rows.length === 1 && s.rows[0] === 'sing-box' && /1\.14\.10/.test(s.sub) && !/v1\.14/.test(s.sub), `rows: ${JSON.stringify(s)}`);
     assert(s.chips.join() === 'Best,Xray,GeoIP,GeoSite', `the rest: ${s.chips.join()}`);
-    assert(s.offers.length === 2 && /روسیه/.test(s.offers[1]) && !/ایران/.test(s.offers.join()), `offers (country: Russia): ${s.offers.join()}`);
+    assert(s.offers.length === 2 && /روسیه/.test(s.offers[1]) && !/ایران|چین/.test(s.offers.join()), `offers (country: Russia): ${s.offers.join()}`);
     // renewing did not work for weeks, or automatic checks are off: an update like any other
     s = await show(true, `items.geosite.late = true;`);
     assert(/^2 /.test(s.head) && s.rows.length === 2 && s.all === 1 && s.badge === '2', `late list: ${JSON.stringify(s)}`);

@@ -288,7 +288,7 @@ function decryptBackup(box, password) {
 }
 /** Active routing profile for the cores, plus which optional country rule files are installed. */
 function effRouting() {
-  return { ...effectiveRouting(routing), geoExt: { ir: extInstalled('geoIr'), ru: extInstalled('geoRu') } };
+  return { ...effectiveRouting(routing), geoExt: { ir: extInstalled('geoIr'), ru: extInstalled('geoRu'), cn: extInstalled('geoCn') } };
 }
 function saveRouting() { writeJson('routing.json', routing); }
 

@@ -146,6 +146,18 @@ check('tun config with programs', buildTunConfig({ ...DEFAULT_SETTINGS, tunFakeI
     check('iran ext rules', buildXrayConfig(servers[0], DEFAULT_SETTINGS, eff), 'xray', { XRAY_LOCATION_ASSET: asset });
   }
 }
+// The same for the optional China list (ext:geosite_CN.dat).
+{
+  const cnDir = process.env.BEST_CN_GEO;
+  if (cnDir && fs.existsSync(path.join(cnDir, 'geosite.dat'))) {
+    const asset = path.join(tmp, 'asset-cn');
+    fs.mkdirSync(asset);
+    for (const f of ['geoip.dat', 'geosite.dat']) fs.copyFileSync(path.join(path.dirname(XRAY), f), path.join(asset, f));
+    fs.copyFileSync(path.join(cnDir, 'geosite.dat'), path.join(asset, 'geosite_CN.dat'));
+    const eff = { ...require('../src/core/routing').effectiveRouting(sanitizeRouting({ country: 'cn', activeId: 'p-local' })), geoExt: { cn: true } };
+    check('china ext rules', buildXrayConfig(servers[0], DEFAULT_SETTINGS, eff), 'xray', { XRAY_LOCATION_ASSET: asset });
+  }
+}
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`${n - fail}/${n} configs valid`);
 process.exit(fail ? 1 : 0);

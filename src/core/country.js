@@ -13,9 +13,11 @@ const GEOSITE = {
 const EXT = {
   ir: { domains: ['ext:geosite_IR.dat:ir'], ips: ['ext:geoip_IR.dat:ir'] },
   ru: { domains: ['ext:geosite_RU.dat:ru-available-only-inside'], ips: ['ext:geoip_RU.dat:ru'] },
+  // Sites only (about 100,000 more): its IP list has nearly nothing that geoip:cn does not.
+  cn: { domains: ['ext:geosite_CN.dat:cn'], ips: [] },
 };
 
-/** Xray routing values. `ext` says which optional country files are installed ({ ir, ru }). */
+/** Xray routing values. `ext` says which optional country files are installed ({ ir, ru, cn }). */
 function xrayCountryRules(cc, ext = {}) {
   if (!/^[a-z]{2}$/.test(cc || '')) return null;
   const domains = [`regexp:\\.${cc}$`];

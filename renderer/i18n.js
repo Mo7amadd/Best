@@ -347,6 +347,7 @@ const fa = {
   upd_newIn: 'تازه‌های {version}',
   upd_reconnects: 'اتصال یک لحظه قطع و دوباره وصل می‌شود',
   upd_restarts: 'Best بسته و دوباره باز می‌شود',
+  upd_geoCn_d: 'فهرست خیلی کامل‌تر سایت‌های چین (اختیاری، حدود ۱۳ مگابایت)',
 };
 
 const en = {
@@ -684,6 +685,7 @@ const en = {
   upd_newIn: 'What\'s new in {version}',
   upd_reconnects: 'The connection drops for a moment and comes back',
   upd_restarts: 'Best closes and opens again',
+  upd_geoCn_d: 'A far more complete list of Chinese sites (optional, about 13 MB)',
 };
 
 const ru = {
@@ -1021,6 +1023,7 @@ const ru = {
   upd_newIn: 'Что нового в {version}',
   upd_reconnects: 'Подключение прервётся на мгновение и восстановится',
   upd_restarts: 'Best закроется и откроется снова',
+  upd_geoCn_d: 'Гораздо более полный список китайских сайтов (необязательно, около 13 МБ)',
 };
 
 const zh = {
@@ -1881,6 +1884,7 @@ const zh = {
   upd_newIn: '{version} 更新内容',
   upd_reconnects: '连接会短暂中断后自动恢复',
   upd_restarts: 'Best 会关闭并重新打开',
+  upd_geoCn_d: '更完整的中国网站列表（可选，约 13 MB）',
 };
 
 const DICTS = { fa, en, ru, zh };

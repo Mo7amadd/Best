@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { sanitizeRouting, effectiveRouting, importRules, exportRules } = require('../src/core/routing');
+const { xrayCountryRules } = require('../src/core/country');
 
 test('migrates the old single-mode routing into profiles', () => {
   const r = sanitizeRouting({ mode: 'bypass-ir', blockAds: false, rules: [{ type: 'domain', values: ['example.com'], outbound: 'proxy' }] });
@@ -44,4 +45,10 @@ test('rejects garbage and hostile values', () => {
   assert.throws(() => importRules('[]'));
   const { rules } = importRules(JSON.stringify([{ outboundTag: 'direct', domain: ['ok.com', 'bad "quote', '<script>'] }]));
   assert.deepEqual(rules[0].domain, ['ok.com']);
+});
+
+test('my country direct, China: the optional list adds sites on top of the built-in lists', () => {
+  const base = xrayCountryRules('cn', { ir: true, ru: true });
+  assert.deepEqual(base, { domains: ['geosite:cn', 'regexp:\\.cn$'], ips: ['geoip:cn'] });
+  assert.deepEqual(xrayCountryRules('cn', { cn: true }), { domains: ['ext:geosite_CN.dat:cn', ...base.domains], ips: base.ips });
 });

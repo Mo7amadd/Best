@@ -40,6 +40,7 @@ const COMPONENTS = {
   // Optional country rule files, used as ext:geosite_XX.dat / ext:geoip_XX.dat (same sources as 3x-ui).
   geoIr: { repo: 'Chocolate4U/Iran-v2ray-rules', kind: 'ext', optional: true, files: [['geosite.dat', 'geosite_IR.dat'], ['geoip.dat', 'geoip_IR.dat']] },
   geoRu: { repo: 'runetfreedom/russia-v2ray-rules-dat', kind: 'ext', optional: true, files: [['geosite.dat', 'geosite_RU.dat'], ['geoip.dat', 'geoip_RU.dat']] },
+  geoCn: { repo: 'Loyalsoldier/v2ray-rules-dat', kind: 'ext', optional: true, files: [['geosite.dat', 'geosite_CN.dat']] },
 };
 
 // GitHub's API allows 60 requests an hour per address without an account, and many users share
@@ -216,7 +217,7 @@ function geoDir() {
   return fs.existsSync(path.join(d, 'geoip.dat')) && fs.existsSync(path.join(d, 'geosite.dat')) ? d : path.join(bundledDir(), 'xray');
 }
 
-/** Optional country rule files present (Iran / Russia)? */
+/** Optional country rule files present (Iran / Russia / China)? */
 function extInstalled(id) {
   const c = COMPONENTS[id];
   return Boolean(c && c.kind === 'ext' && c.files.every(([, t]) => fs.existsSync(path.join(userGeoDir(), t))));

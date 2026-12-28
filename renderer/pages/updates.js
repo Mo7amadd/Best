@@ -12,9 +12,10 @@ const ROWS = [
   { id: 'geosite', name: 'GeoSite', desc: 'upd_geosite_d', repo: 'v2fly/domain-list-community' },
   { id: 'geoIr', name: 'Iran rules 🇮🇷', desc: 'upd_geoIr_d', repo: 'Chocolate4U/Iran-v2ray-rules', optional: true },
   { id: 'geoRu', name: 'Russia rules 🇷🇺', desc: 'upd_geoRu_d', repo: 'runetfreedom/russia-v2ray-rules-dat', optional: true },
+  { id: 'geoCn', name: 'China rules 🇨🇳', desc: 'upd_geoCn_d', repo: 'Loyalsoldier/v2ray-rules-dat', optional: true },
 ];
 
-const LIST_COUNTRY = { geoIr: 'ir', geoRu: 'ru' };
+const LIST_COUNTRY = { geoIr: 'ir', geoRu: 'ru', geoCn: 'cn' };
 
 export function availableUpdates() {
   const items = (S.updates && S.updates.items) || {};
