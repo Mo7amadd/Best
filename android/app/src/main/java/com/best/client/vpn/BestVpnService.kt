@@ -44,6 +44,7 @@ class BestVpnService : VpnService() {
 
     private var ticker: ScheduledExecutorService? = null
     private var tun: ParcelFileDescriptor? = null
+    private var tunShape = ""
     @Volatile private var core: CoreController? = null
     private var sing: SingBox.Running? = null
     @Volatile private var session: Session? = null
@@ -140,20 +141,16 @@ class BestVpnService : VpnService() {
 
     /** `back`: the connection to return to when this one cannot be started. */
     private fun startVpn(s: Session, ask: Int, back: Session?) {
-        teardown()
+        // The tunnel in use stays: closed here, every app would go out directly, with the phone's
+        // own address, until the next one is there.
+        teardown(keepTunnel = s.mode != "proxy")
         session = s
         VpnState.set(VpnState.Snapshot(VpnState.Phase.CONNECTING, s.name, id = s.id))
         Logs.add(this, "info", "Best", "Connecting: ${s.name}${if (s.singbox != null) " (Xray + sing-box)" else ""}${if (s.mode == "proxy") ", proxy only" else ""}")
         try {
             GeoFiles.ensure(this)
             // "Proxy only": no VPN interface; apps that have proxy settings use the local ports.
-            val pfd = if (s.mode == "proxy") null else
-                // Some systems (PC emulators, old kernels) refuse an IPv6 address on the tunnel;
-                // they have no IPv6 either, so nothing can go around the VPN without it.
-                (try { buildTunnel(s, ipv6 = true).establish() } catch (e: Exception) { Log.w(TAG, "tunnel with IPv6", e); null })
-                    ?: buildTunnel(s, ipv6 = false).establish()
-                    ?: throw IllegalStateException("VPN_NOT_ALLOWED")
-            tun = pfd
+            val pfd = if (s.mode == "proxy") null else tunnelFor(s)
             // Servers Xray can't open: sing-box first, then Xray hands it the traffic.
             val config = s.singbox?.let { sb ->
                 val running = SingBox.start(this, sb, "vpn") { asks.get() != ask }
@@ -181,8 +178,9 @@ class BestVpnService : VpnService() {
         } catch (e: Exception) {
             Log.w(TAG, "start failed", e)
             val asked = starts
-            teardown()
-            if (e.message == "CANCELLED") return // the stop or the new start behind this one goes on
+            // The stop or the new start behind this one goes on, and closes or replaces the tunnel.
+            if (e.message == "CANCELLED") return teardown(keepTunnel = true)
+            teardown(keepTunnel = back != null)
             Logs.add(this, "error", "Best", "Could not connect (${errorCode(e)}): ${(e.message ?: e.javaClass.simpleName).take(200)}")
             if (back != null) {
                 main.post { switcher.avoid(s.id) }
@@ -270,7 +268,8 @@ class BestVpnService : VpnService() {
         return json.toString()
     }
 
-    private fun teardown() {
+    /** `keepTunnel`: Android keeps sending the apps into the tunnel, where nothing carries them on until the next start. */
+    private fun teardown(keepTunnel: Boolean = false) {
         main.post { if (core == null) health.stop() }
         VpnState.tunnel = null
         VpnState.session = null
@@ -284,8 +283,37 @@ class BestVpnService : VpnService() {
         opened = null
         sing?.stop()
         sing = null
+        if (keepTunnel) return
         try { tun?.close() } catch (_: Exception) { }
         tun = null
+    }
+
+    /**
+     * The tunnel that is up, when it is what this connection needs too: Xray only borrows it, and
+     * resets the apps' open connections when it stops. Replacing it leaves Android without a route
+     * into the VPN for some milliseconds, so that is done only when its options have changed.
+     */
+    private fun tunnelFor(s: Session): ParcelFileDescriptor {
+        val shape = shapeOf(s)
+        val old = tun
+        if (old != null && tunShape == shape) return old
+        // Some systems (PC emulators, old kernels) refuse an IPv6 address on the tunnel;
+        // they have no IPv6 either, so nothing can go around the VPN without it.
+        val new = (try { buildTunnel(s, ipv6 = true).establish() } catch (e: Exception) { Log.w(TAG, "tunnel with IPv6", e); null })
+            ?: buildTunnel(s, ipv6 = false).establish()
+            ?: throw IllegalStateException("VPN_NOT_ALLOWED")
+        tun = new
+        tunShape = shape
+        try { old?.close() } catch (_: Exception) { }
+        return new
+    }
+
+    /** Everything buildTunnel takes from the session; an app installed since then counts as a change. */
+    private fun shapeOf(s: Session): String {
+        val apps = if (s.appMode == "include" || s.appMode == "exclude") s.apps.map { p ->
+            p + ":" + (try { packageManager.getApplicationInfo(p, 0).uid } catch (_: PackageManager.NameNotFoundException) { "" })
+        } else emptyList()
+        return "${s.mtu} ${s.appMode} $apps"
     }
 
     private fun buildTunnel(s: Session, ipv6: Boolean): Builder {
