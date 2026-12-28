@@ -26,13 +26,14 @@ const { ServerHealth } = require('./health');
 const { AutoSwitch, candidates } = require('./autoswitch');
 const loopback = require('./loopback');
 const appUpd = require('./appupdate');
+const { notesFor } = require('../src/core/release-notes');
 const { davClient } = require('./webdav');
 const { CoreManager } = require('./cores');
 const { applySystemProxy } = require('./sysproxy');
 const { PacServer } = require('./pac');
 const { measureAll, pingAll } = require('./testrun');
 const { ownAddresses } = require('./tester');
-const { Updater, extInstalled, mihomoInstalled, mihomoUserOnly, setElevated, cleanupOldCores, protectedInstall, allCoreExes } = require('./updater');
+const { Updater, COMPONENTS, extInstalled, mihomoInstalled, mihomoUserOnly, setElevated, cleanupOldCores, protectedInstall, allCoreExes } = require('./updater');
 const trayI18n = require('./tray-i18n');
 const { normalizeServer, toLink, serverKey, sameConnection, transportLabel, customInboundPorts, parseLink } = require('../src/core/links');
 const { parseContent, parseUserInfo, splitInfoNodes, updateOutcome } = require('../src/core/subscription');
@@ -1490,7 +1491,7 @@ function createUpdater() {
 function scheduleUpdateChecks() {
   clearInterval(updateTimer);
   if (!settings.autoCheckUpdates) return;
-  const scheduled = () => checkAll().catch(() => {}).then(() => restoreMihomoForAdmin());
+  const scheduled = () => checkAll().catch(() => {}).then(() => restoreMihomoForAdmin()).then(renewLists);
   setTimeout(scheduled, 8000);
   updateTimer = setInterval(scheduled, 60 * 60 * 1000);
 }
@@ -1535,6 +1536,13 @@ async function checkAll() {
   // The components and Best itself together, with the short waits of a check (updater.quickly).
   const [r] = await updater.quickly(() => Promise.all([updater.check(), checkAppUpdate()]));
   return r;
+}
+/** With automatic checks on, the rule lists renew themselves (see list-age.js); a failure is tried again after the next check. */
+async function renewLists() {
+  if (!settings.autoCheckUpdates) return;
+  for (const [id, item] of Object.entries(updater.state.items)) {
+    if (item.list && item.available && item.due) await updater.apply(id, { quiet: true }).catch(() => {});
+  }
 }
 let appUpdateAbort = null;
 async function installAppUpdate() {
@@ -2080,24 +2088,32 @@ function registerIpc() {
     await clipboard.writeText(JSON.stringify(exportRules(p), null, 2));
     return p.rules.length;
   });
-  handle('upd:check', () => checkAll());
+  handle('upd:check', async () => { const found = await checkAll(); renewLists(); return found; });
+  // What is new in the Best version that waits, in the user's language ([] = nothing written, as for test versions).
+  handle('upd:notes', async () => {
+    const v = appUpdate.latest;
+    if (!v || v.includes('-')) return [];
+    return notesFor((await updater.releaseByTag(appUpd.REPO, `v${v}`)).body, settings.language);
+  });
   handle('upd:app', () => installAppUpdate());
   handle('upd:cancel', (id) => {
     if (id === 'app') { if (!appUpdateAbort) return false; appUpdateAbort.abort(); return true; }
     return Object.keys(updater.state.items).includes(id) ? updater.cancel(id) : false;
   });
   handle('upd:apply', async (id) => { if (!Object.keys(updater.state.items).includes(id)) return false; return updater.apply(id); });
-  handle('upd:applyAll', async () => {
-    const ids = Object.entries(updater.state.items).filter(([, v]) => v.available).map(([k]) => k);
+  // `wanted`: what the page shows as an update (lists that renew themselves are not among them).
+  handle('upd:applyAll', async (wanted) => {
+    const ids = Object.entries(updater.state.items).filter(([k, v]) => v.available && (!Array.isArray(wanted) || wanted.includes(k))).map(([k]) => k);
     const failed = [];
     let updated = 0;
+    let cancelled = false;
     for (const id of ids) {
       try {
         if (await updater.apply(id)) updated++;
-        else break; // cancelled: the rest is not started either
+        else { cancelled = true; break; } // the rest is not started either
       } catch (e) { failed.push(id); }
     }
-    return { updated, failed };
+    return { updated, failed, cancelled };
   });
   handle('upd:reset', async (id) => { if (!Object.keys(updater.state.items).includes(id)) return false; return updater.reset(id); });
   handle('net:exitIp', () => checkExitIp());
@@ -2123,10 +2139,11 @@ function registerIpc() {
   handle('sys:tunHelperRemove', () => removeTunHelper());
   handle('sys:tunHelperCheck', () => refreshTunHelper());
   handle('sys:openDataFolder', () => shell.openPath(dataDir()));
-  // Best's own pages on GitHub: fixed addresses, the page only says which one.
+  // Best's own pages on GitHub and those of its parts: fixed addresses, the page only says which one.
   handle('sys:openProject', async (which) => {
+    if (Object.hasOwn(COMPONENTS, String(which))) { await shell.openExternal(`https://github.com/${COMPONENTS[which].repo}`); return true; }
     if (!appUpd.REPO_OK) return false;
-    const page = { report: '/issues', license: '/blob/main/LICENSE' }[which] || '';
+    const page = { report: '/issues', license: '/blob/main/LICENSE', release: appUpdate.latest ? `/releases/tag/v${appUpdate.latest}` : '/releases' }[which] || '';
     await shell.openExternal(`https://github.com/${appUpd.REPO}${page}`);
     return true;
   });

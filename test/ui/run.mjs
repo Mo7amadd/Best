@@ -897,7 +897,7 @@ try {
     assert(/بازگشت به نسخه‌ی اصلی/.test(seen) && /نسخه‌ی اصلی/.test(seen), `no way back shown: ${seen.slice(0, 120)}`);
     // the installed test version is marked next to the name in the menu; on this page the number
     // itself ("1.0.3-beta.1") says it, so no extra mark under it
-    const marks = await ev(`({ menu: (document.querySelector('.brand-name .beta-pill') || {}).textContent || '', page: document.querySelectorAll('.upd-app .upd-ver .pill').length })`);
+    const marks = await ev(`({ menu: (document.querySelector('.brand-name .beta-pill') || {}).textContent || '', page: document.querySelectorAll('.upd-app .pill').length })`);
     assert(marks.menu === 'آزمایشی', `no test-version mark next to the name in the menu: "${marks.menu}"`);
     assert(marks.page === 0, `${marks.page} extra mark(s) under the version numbers`);
     await ev(fake);
@@ -914,10 +914,59 @@ try {
       m.S.mihomoUserOnly = true;
       m.S.updates = { ...(m.S.updates || {}), items: { ...items, mihomo: { ...(items.mihomo || {}), optional: true, installed: false, busy: false, error: '' } } };
       m.render(); })()`); await wait(150);
-    const mh = await ev(`(() => { const r = [...document.querySelectorAll('.upd-row')].find((x) => /mihomo/.test(x.querySelector('.upd-name b').textContent)); return r ? { err: Boolean(r.querySelector('.upd-err')), status: r.querySelector('.upd-status').textContent, btn: r.querySelector('.upd-actions').textContent } : null; })()`);
-    assert(mh, 'no mihomo row');
-    assert(!mh.err && /برای حالت مدیر نصب نشده/.test(mh.status), `mihomo status: ${JSON.stringify(mh)}`);
+    const mh = await ev(`(() => { const r = [...document.querySelectorAll('.upd-offer')].find((x) => /mihomo/.test(x.textContent)); return r ? { err: Boolean(r.querySelector('.upd-err')), why: r.title, btn: r.querySelector('button').textContent } : null; })()`);
+    assert(mh, 'mihomo is not offered');
+    assert(!mh.err && /یک بار نصب برای حالت مدیر/.test(mh.why), `mihomo offer: ${JSON.stringify(mh)}`);
     assert(/نصب برای حالت مدیر/.test(mh.btn), `mihomo button: ${mh.btn}`);
+    await ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); Object.assign(m.S, await best.getState()); m.render(); })()`);
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
+  });
+
+  await check('updates page: one sentence on top, a row only for what needs something; lists renew themselves; the rest is behind the names', async () => {
+    const n = await ev(`[...document.querySelectorAll('aside .nav .nav-btn')].findIndex((b) => /به‌روزرسانی/.test(b.textContent))`);
+    await ev(`[...document.querySelectorAll('aside .nav .nav-btn')][${n}].click()`); await wait(300);
+    await updatesSettled();
+    // `auto`: automatic checks; sing-box and GeoSite have a newer version
+    const show = (auto, change = '') => ev(`(async () => {
+      const m = await import(new URL('app.js', document.baseURI).href);
+      const it = (current, latest, x) => ({ current, latest, available: false, busy: false, progress: 0, error: '', custom: false, optional: false, list: false, late: false, installed: true, ...x });
+      const items = {
+        xray: it('26.12.22', 'v26.12.22'), singbox: it('1.14.10', 'v1.14.12', { available: true, custom: true }), mihomo: it('', 'v1.19.36', { optional: true, installed: false }),
+        geoip: it('202612050636', '202612050636', { list: true }), geosite: it('20261220130419', '20261228130419', { list: true, available: true }),
+        geoIr: it('', '202612281338', { list: true, optional: true, installed: false }), geoRu: it('', '202612281211', { list: true, optional: true, installed: false }),
+      };
+      m.S.settings = { ...m.S.settings, autoCheckUpdates: ${auto} };
+      m.S.routing = { ...m.S.routing, country: 'ru' };
+      m.S.updates = { checking: false, checkedAt: Date.now(), items };
+      m.S.appUpdate = { configured: true, latest: m.S.version, available: false, back: false, busy: false, progress: 0, error: '' };
+      ${change}
+      m.render();
+      const all = (q) => [...document.querySelectorAll(q)].map((e) => e.textContent.replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+      return { head: all('.upd-headline h2')[0], rows: all('.upd-row .upd-name b:first-child'), sub: all('.upd-row .upd-sub').join(), chips: all('.upd-chip b'), offers: all('.upd-offer b'), all: all('.upd-head .btn.primary').length, badge: all('aside .nav-btn .badge-accent')[0] || '' };
+    })()`);
+    let s = await show(true);
+    assert(/^1 /.test(s.head) && s.badge === '1' && s.all === 0, `automatic: ${JSON.stringify(s)}`);
+    assert(s.rows.length === 1 && s.rows[0] === 'sing-box' && /1\.14\.10/.test(s.sub) && !/v1\.14/.test(s.sub), `rows: ${JSON.stringify(s)}`);
+    assert(s.chips.join() === 'Best,Xray,GeoIP,GeoSite', `the rest: ${s.chips.join()}`);
+    assert(s.offers.length === 2 && /روسیه/.test(s.offers[1]) && !/ایران/.test(s.offers.join()), `offers (country: Russia): ${s.offers.join()}`);
+    // renewing did not work for weeks, or automatic checks are off: an update like any other
+    s = await show(true, `items.geosite.late = true;`);
+    assert(/^2 /.test(s.head) && s.rows.length === 2 && s.all === 1 && s.badge === '2', `late list: ${JSON.stringify(s)}`);
+    s = await show(false);
+    assert(/^2 /.test(s.head) && s.rows.length === 2, `automatic checks off: ${JSON.stringify(s)}`);
+    s = await show(true, `items.singbox.available = false;`);
+    assert(/همه‌چیز به‌روز است/.test(s.head) && !s.rows.length && !s.badge, `nothing to do: ${JSON.stringify(s)}`);
+    s = await show(true, `items.singbox.error = 'CHECKSUM_MISMATCH';`);
+    assert(/هش نامعتبر/.test(s.sub), `failed update: ${JSON.stringify(s)}`);
+    // a newer Best counts and its row says that it restarts
+    s = await show(true, `m.S.appUpdate = { ...m.S.appUpdate, latest: '99.0.0', available: true };`);
+    assert(/^2 /.test(s.head) && s.rows[0] === 'Best' && s.all === 1 && /بسته و دوباره باز/.test(s.sub) && /چه چیزی تازه/.test(s.sub), `newer Best: ${JSON.stringify(s)}`);
+    // behind the names: GitHub, the bundled version
+    const menu = async (sel) => { await show(true); await ev(`document.querySelector(${JSON.stringify(sel)}).click()`); await wait(150); const x = await ev(`(document.querySelector('.menu') || {}).textContent || ''`); await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(150); return x; };
+    const part = await menu('.upd-row .upd-more'); const best = await menu('.upd-chip');
+    assert(/گیت‌هاب/.test(part) && /نسخه‌ی داخلی/.test(part), `menu of sing-box: ${part}`);
+    assert(/گیت‌هاب/.test(best) && !/داخلی/.test(best), `menu of Best: ${best}`);
+    assert(page.errors.length === 0, `errors: ${page.errors.slice(0, 2).join(' | ')}`);
     await ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); Object.assign(m.S, await best.getState()); m.render(); })()`);
     await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
   });

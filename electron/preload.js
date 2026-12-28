@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld('best', {
   checkUpdates: invoke('upd:check'),
   applyUpdate: invoke('upd:apply'),
   applyAllUpdates: invoke('upd:applyAll'),
+  updateNotes: invoke('upd:notes'),
   resetUpdate: invoke('upd:reset'),
   cancelUpdate: invoke('upd:cancel'),
   on(event, cb) {

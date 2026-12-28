@@ -22,6 +22,7 @@ const EventEmitter = require('events');
 const zlib = require('zlib');
 const { app, session, net } = require('electron');
 const { coreAsset, coreFiles, exeName: platformExeName, devCoresFolder } = require('./platform');
+const { listAge } = require('../src/core/list-age');
 const { compareVersions } = require('./appupdate');
 
 const MAX_DOWNLOAD = 200 * 1024 * 1024;
@@ -245,7 +246,7 @@ class Updater extends EventEmitter {
     this.afterSwap = afterSwap; // async (component, wasRunning) => void
     this.log = log;
     this.state = { checkedAt: 0, checking: false, items: {} };
-    for (const [k, c] of Object.entries(COMPONENTS)) this.state.items[k] = { current: '', latest: '', available: false, busy: false, progress: 0, error: '', custom: false, optional: Boolean(c.optional), installed: !c.optional };
+    for (const [k, c] of Object.entries(COMPONENTS)) this.state.items[k] = { current: '', latest: '', available: false, busy: false, progress: 0, error: '', custom: false, optional: Boolean(c.optional), list: c.kind !== 'core', due: false, late: false, installed: !c.optional };
     this.meta = this.readMeta();
     this.aborts = new Map(); // id → AbortController while its download runs
     // While checking (quickly): text requests wait 8 s per route instead of 20, and once the tunnel
@@ -534,7 +535,7 @@ class Updater extends EventEmitter {
           const localHash = await sha256File(path.join(geoDir(), c.file)).catch(() => '');
           available = Boolean(digest) && digest !== localHash;
         }
-        this.set(id, { checking: false, current: current || (c.kind === 'geo' ? 'bundled' : ''), latest: tag, available, error: '', custom: c.kind === 'ext' ? false : this.isCustom(id) });
+        this.set(id, { checking: false, current: current || (c.kind === 'geo' ? 'bundled' : ''), latest: tag, available, error: '', custom: c.kind === 'ext' ? false : this.isCustom(id), ...(c.kind === 'core' ? {} : listAge(current || 'bundled', tag)) });
         if (available) found.add(id);
       } catch (e) {
         this.set(id, { checking: false, error: String(e.message || e).slice(0, 200) });
@@ -578,10 +579,15 @@ class Updater extends EventEmitter {
     return { asset, digest: d[1].toLowerCase() };
   }
 
-  async apply(id) {
+  /**
+   * quiet: a rule list Best renews by itself. Nothing is shown and the connection is not touched:
+   * the running core has read its lists already, the new ones count from the next connection on.
+   */
+  async apply(id, { quiet = false } = {}) {
     const c = COMPONENTS[id];
-    if (!c || this.state.items[id].busy) return false;
-    this.set(id, { busy: true, progress: 0, error: '' });
+    if (!c || this.state.items[id].busy || this.aborts.has(id) || (quiet && c.kind === 'core')) return false;
+    const show = (patch) => { if (!quiet) this.set(id, patch); };
+    show({ busy: true, progress: 0, error: '' });
     const staging = path.join(stagingRoot(), `${id}-${Date.now()}`);
     let wasRunning = false;
     const ctrl = new AbortController();
@@ -594,7 +600,7 @@ class Updater extends EventEmitter {
         for (let i = 0; i < c.files.length; i++) {
           const [assetName, target] = c.files[i];
           const { asset, digest } = await this.expectedDigest(rel, assetName);
-          const data = await this.fetch(asset.browser_download_url, { binary: true, signal, onProgress: (p) => this.set(id, { progress: Math.round(((i + p) / c.files.length) * 90) }) });
+          const data = await this.fetch(asset.browser_download_url, { binary: true, signal, onProgress: (p) => show({ progress: Math.round(((i + p) / c.files.length) * 90) }) });
           const hash = crypto.createHash('sha256').update(data).digest('hex');
           if (hash !== digest) throw new Error('CHECKSUM_MISMATCH');
           got.push([target, data]);
@@ -605,7 +611,7 @@ class Updater extends EventEmitter {
         fs.mkdirSync(dir, { recursive: true });
         const active = geoDir();
         for (const f of ['geoip.dat', 'geosite.dat']) if (!fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(active, f), path.join(dir, f));
-        wasRunning = await this.beforeSwap(id);
+        if (!quiet) wasRunning = await this.beforeSwap(id);
         for (const [target, data] of got) { fs.writeFileSync(path.join(dir, `${target}.new`), data); fs.renameSync(path.join(dir, `${target}.new`), path.join(dir, target)); }
         this.meta[id] = { tag: rel.tag_name, at: Date.now() };
         this.writeMeta();
@@ -613,7 +619,7 @@ class Updater extends EventEmitter {
         return true;
       }
       const { asset, digest } = await this.expectedDigest(rel, c.asset(rel.tag_name), c.sum);
-      const data = await this.fetch(asset.browser_download_url, { binary: true, signal, onProgress: (p) => this.set(id, { progress: Math.round(p * 90) }) });
+      const data = await this.fetch(asset.browser_download_url, { binary: true, signal, onProgress: (p) => show({ progress: Math.round(p * 90) }) });
       this.aborts.delete(id); // from here on files are replaced: no cancelling half-way
       const hash = crypto.createHash('sha256').update(data).digest('hex');
       if (hash !== digest) throw new Error('CHECKSUM_MISMATCH');
@@ -660,7 +666,7 @@ class Updater extends EventEmitter {
         for (const f of ['geoip.dat', 'geosite.dat']) {
           if (!fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(active, f), path.join(dir, f));
         }
-        wasRunning = await this.beforeSwap(id);
+        if (!quiet) wasRunning = await this.beforeSwap(id);
         const tmp = path.join(dir, `${c.file}.new`);
         fs.writeFileSync(tmp, data);
         fs.renameSync(tmp, path.join(dir, c.file));
@@ -672,12 +678,12 @@ class Updater extends EventEmitter {
     } catch (e) {
       if (signal.aborted) {
         this.log(`update ${id}: cancelled`);
-        this.set(id, { busy: false, progress: 0, error: '' });
+        show({ busy: false, progress: 0, error: '' });
         return false;
       }
       const msg = String(e.message || e).slice(0, 200);
       this.log(`update ${id} failed: ${msg}`);
-      this.set(id, { busy: false, progress: 0, error: msg });
+      show({ busy: false, progress: 0, error: msg });
       throw new Error(msg);
     } finally {
       this.aborts.delete(id);
