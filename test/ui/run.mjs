@@ -1003,6 +1003,14 @@ try {
     await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); await wait(300);
   });
 
+  await check('a window to read has the cross only, and the keyboard scrolls it', async () => {
+    await ev(`document.querySelector('aside .nav-help').click()`); await wait(250);
+    const m = await ev(`(() => { const d = document.querySelector('.modal'); return d && { bottom: Boolean(d.querySelector('.modal-actions')), cross: d.querySelectorAll('.modal-head .icon-btn').length, focus: document.activeElement.className }; })()`);
+    assert(m && !m.bottom && m.cross === 1 && m.focus === 'modal-body', JSON.stringify(m));
+    await ev(`document.querySelector('.modal-head .icon-btn').click()`); await wait(150);
+    assert(!(await ev(`Boolean(document.querySelector('.modal'))`)), 'the cross did not close it');
+  });
+
   await check('subscriptions: one row each with what is left, its end and its last update; the order changes by dragging', async () => {
     await ev(`(async () => {
       const m = await import(new URL('app.js', document.baseURI).href); const now = Date.now(); window.__subs = m.S.subs; window.__servers = m.S.servers;
@@ -1015,6 +1023,8 @@ try {
     assert(/۱۰ GB مانده/.test(rows[0].text) && /۹۰ \/ ۱۰۰ GB/.test(rows[0].text) && / low/.test(rows[0].bar) && /۲ ساعت پیش/.test(rows[0].text), JSON.stringify(rows[0]));
     assert(!rows[1].bar && /بدون سقف حجم/.test(rows[1].text) && /بدون تاریخ پایان/.test(rows[1].text), JSON.stringify(rows[1]));
     assert(rows[2].bad && !rows[0].bad, JSON.stringify(rows[2]));
+    const tall = await ev(`[...document.querySelectorAll('.sb-row')].slice(0, 2).map((r) => Math.round(r.getBoundingClientRect().height))`);
+    assert(await ev(`document.querySelectorAll('.sb-row')[1].querySelectorAll('.sb-name .sb-link').length === 1`) && Math.abs(tall[0] - tall[1]) <= 2, `support makes the row higher: ${tall}`);
     const marked = await ev(`(() => { const [a, , c] = document.querySelectorAll('.sb-row'); const dt = new DataTransfer(); const at = (el, type, y) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
       at(a, 'dragstart', 0); const b = c.getBoundingClientRect(); at(c, 'dragover', b.bottom - 2); const cls = c.className; at(a, 'dragend', 0); return cls; })()`);
     assert(/drop-after/.test(marked), marked);
@@ -1023,8 +1033,6 @@ try {
     await ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); m.S.subs = window.__subs; m.S.servers = window.__servers; m.ui.group = 'all'; m.render(); })()`); await wait(300);
   });
 
-    const tall = await ev(`[...document.querySelectorAll('.sb-row')].slice(0, 2).map((r) => Math.round(r.getBoundingClientRect().height))`);
-    assert(await ev(`document.querySelectorAll('.sb-row')[1].querySelectorAll('.sb-name .sb-link').length === 1`) && Math.abs(tall[0] - tall[1]) <= 2, `support makes the row higher: ${tall}`);
   await check('updates page: one sentence on top, a row only for what needs something; lists renew themselves; the rest is behind the names', async () => {
     const n = await ev(`[...document.querySelectorAll('aside .nav .nav-btn')].findIndex((b) => /به‌روزرسانی/.test(b.textContent))`);
     await ev(`[...document.querySelectorAll('aside .nav .nav-btn')][${n}].click()`); await wait(300);

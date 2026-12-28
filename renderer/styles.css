@@ -460,7 +460,7 @@ html[dir="rtl"] .pg-nav .prev:hover .pg-chev { transform: translateX(2px); }
 html[dir="rtl"] .modal-head { padding: 16px 20px 4px 16px; }
 .modal-head h2 { margin: 0; font-size: 16px; }
 .modal-body { padding: 8px 20px 16px; overflow: auto; }
-.modal-body p { margin: 0; }
+.modal-body p { margin: 0; } .modal-body:focus { outline: none; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 18px; }
 .drawer-overlay { justify-content: flex-end; align-items: stretch; padding: 0; background: rgba(5, 8, 12, .45); }
 .drawer { height: 100%; display: flex; flex-direction: column; background: var(--surface); border-inline-start: 1px solid var(--border-strong); box-shadow: var(--shadow); animation: slide-in .2s ease; }
@@ -608,7 +608,7 @@ button.upd-chip:hover { background: var(--pressed); }
 .upd-link { padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 .upd-link:hover { background: var(--accent-soft); }
 .upd-note { color: var(--text-4); }
-.upd-notes { max-height: 56vh; overflow-y: auto; font-size: 13.5px; line-height: 1.65; color: var(--text-2); overflow-wrap: anywhere; }
+.modal:has(.upd-notes) { max-height: 78vh; } .upd-notes { font-size: 13.5px; line-height: 1.65; color: var(--text-2); overflow-wrap: anywhere; }
 .upd-notes h3 { margin: 16px 0 4px; font-size: 14.5px; font-weight: 600; color: var(--text); }
 .upd-notes > :first-child { margin-top: 0; }
 .upd-notes p { margin: 0 0 8px; }

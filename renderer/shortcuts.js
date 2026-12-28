@@ -71,7 +71,6 @@ export function showShortcuts() {
     wide: true,
     body: h('dl', { class: 'kvtable shortcuts' },
       SHORTCUTS.filter(([, label], i) => SHORTCUTS.findIndex((x) => x[1] === label) === i).flatMap(([keys, label]) => [h('dt', null, t(label)), h('dd', null, h('kbd', { dir: 'ltr' }, keysLabel(keys, label)))])),
-    actions: [{ label: t('close'), variant: 'primary', onClick: (c) => c() }],
   });
 }
 

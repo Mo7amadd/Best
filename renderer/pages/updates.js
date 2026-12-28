@@ -146,7 +146,7 @@ async function showNotes() {
     if (b.kind !== 'li') body.push(h(b.kind === 'h' ? 'h3' : 'p', null, text(b)));
     else { if (!body.length || body.at(-1).tagName !== 'UL') body.push(h('ul')); body.at(-1).append(h('li', null, text(b))); }
   }
-  modal({ title: t('upd_newIn', { version: `Best ${S.appUpdate.latest}` }), body: h('div', { class: 'upd-notes' }, body), wide: true, actions: [{ label: t('close'), onClick: (close) => close() }] });
+  modal({ title: t('upd_newIn', { version: `Best ${S.appUpdate.latest}` }), body: h('div', { class: 'upd-notes' }, body), wide: true });
 }
 
 /** Only official releases have notes; going back to one is not news. */

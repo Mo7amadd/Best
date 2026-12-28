@@ -46,7 +46,6 @@ async function davRestoreDialog() {
         if (r) toast(t('t_backupRestored'), 'success');
       },
     }, icon('file', 16), h('span', { class: 'grow mono' }, b.name), h('span', { class: 'dim' }, fmt(b.modified))))),
-    actions: [{ label: t('close'), onClick: (close) => close() }],
   });
 }
 

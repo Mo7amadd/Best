@@ -410,7 +410,10 @@ export function toast(message, kind = 'info', ms = 4200, action = null) {
   setTimeout(leave, ms);
 }
 
-/** Modal dialog. Returns { close, el }. Focus is trapped inside while open. */
+/**
+ * Modal dialog. Returns { close, el }. Focus is trapped inside while open. The cross always closes it,
+ * so `actions` holds real choices only; without any, the keyboard scrolls the text.
+ */
 export function modal({ title, body, actions = [], wide = false, onClose }) {
   const prev = document.activeElement;
   const titleId = `m-${Math.random().toString(36).slice(2)}`;
@@ -418,8 +421,8 @@ export function modal({ title, body, actions = [], wide = false, onClose }) {
   const dialog = h('div', { class: `modal ${wide ? 'wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId },
     h('div', { class: 'modal-head' },
       h('h2', { id: titleId }, title),
-      h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('close'), onClick: close }, icon('close', 18))),
-    h('div', { class: 'modal-body' }, body),
+      h('button', { type: 'button', class: 'icon-btn', title: t('close'), 'aria-label': t('close'), onClick: close }, icon('close', 18))),
+    h('div', { class: 'modal-body', tabindex: actions.length ? undefined : '0' }, body),
     actions.length ? h('div', { class: 'modal-actions' }, actions.map((a) => button(a.label, { variant: a.variant, onClick: () => a.onClick(close) }))) : null);
   const overlay = h('div', { class: 'overlay', onMousedown: (e) => { if (e.target === overlay) close(); } }, dialog);
   function onKey(e) {
@@ -433,7 +436,7 @@ export function modal({ title, body, actions = [], wide = false, onClose }) {
   }
   document.addEventListener('keydown', onKey, true);
   document.body.append(overlay);
-  const firstInput = dialog.querySelector('input, select, textarea') || dialog.querySelector('.modal-actions .btn.primary') || dialog.querySelector('button');
+  const firstInput = dialog.querySelector('input, select, textarea') || dialog.querySelector('.modal-actions .btn.primary') || dialog.querySelector('.modal-body[tabindex]') || dialog.querySelector('button');
   if (firstInput) firstInput.focus();
   return { close, el: dialog };
 }

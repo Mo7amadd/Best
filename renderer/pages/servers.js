@@ -570,10 +570,7 @@ async function shareServer(id) {
       h('img', { src: r.dataUrl, alt: 'QR' }),
       h('div', { class: 'note warn' }, icon('alert', 16), h('span', null, t('share_warn'))),
       h('div', { class: 'ed-preview', style: { width: '100%' } }, h('div', { class: 'link' }, r.link))),
-    actions: [
-      { label: t('copy'), onClick: async () => { await api.copy(r.link); toast(t('copied'), 'success'); } },
-      { label: t('close'), variant: 'primary', onClick: (c) => c() },
-    ],
+    actions: [{ label: t('copy'), variant: 'primary', onClick: async () => { await api.copy(r.link); toast(t('copied'), 'success'); } }],
   });
 }
 

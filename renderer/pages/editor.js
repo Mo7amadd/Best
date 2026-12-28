@@ -400,7 +400,7 @@ export async function openEditor(id, preset) {
         button(t('copy'), { size: 'sm', icon: 'copy', variant: 'ghost', onClick: async () => { await api.copy(r.link); toast(t('copied'), 'success'); } }),
         button('QR', { size: 'sm', icon: 'qr', variant: 'ghost', onClick: async () => {
           const url = await run(() => api.makeQr(r.link));
-          if (url) modal({ title: t('share_title'), body: h('div', { class: 'qr-box' }, h('img', { src: url, alt: 'QR' }), h('div', { class: 'note warn' }, icon('alert', 16), h('span', null, t('share_warn')))), actions: [{ label: t('close'), variant: 'primary', onClick: (c) => c() }] });
+          if (url) modal({ title: t('share_title'), body: h('div', { class: 'qr-box' }, h('img', { src: url, alt: 'QR' }), h('div', { class: 'note warn' }, icon('alert', 16), h('span', null, t('share_warn')))) });
         } })),
       h('div', { class: 'link' }, r.link));
   }, 250);

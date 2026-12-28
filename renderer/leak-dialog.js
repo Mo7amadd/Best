@@ -35,7 +35,7 @@ export function openLeakTest() {
   };
   const m = modal({
     title: t('lt_title'), wide: true, body, onClose: () => { open = false; },
-    actions: [{ label: t('close'), onClick: (close) => close() }, { label: t('lt_again'), variant: 'primary', onClick: () => start() }],
+    actions: [{ label: t('lt_again'), variant: 'primary', onClick: () => start() }],
   });
   const again = m.el.querySelector('.modal-actions .btn.primary');
   start();
