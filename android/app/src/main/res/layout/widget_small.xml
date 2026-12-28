@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home-screen widget, one cell: only the power button; its colour is the state. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="4dp">
+
+    <ImageView
+        android:id="@+id/widget_power"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:contentDescription="@string/shortcut_toggle"
+        android:maxWidth="72dp"
+        android:maxHeight="72dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/widget_power_off" />
+</FrameLayout>

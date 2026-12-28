@@ -10,9 +10,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
 import com.best.client.R
 import com.best.client.data.Store
+import java.util.Locale
 import org.json.JSONObject
 
 /** Options the page keeps in its "ui" store that the receivers below need. */
@@ -34,36 +38,108 @@ class BootReceiver : BroadcastReceiver() {
     }
 }
 
-/** Home-screen widget: one tap connects or disconnects; shows the state and the config's name. */
-class BestWidget : AppWidgetProvider() {
-    override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) = update(ctx, manager, ids)
+/**
+ * Home-screen widget: one tap connects or disconnects. Three entries in the launcher's list (one
+ * cell, one row, two rows); each can be resized and then takes the look that fits its new size.
+ */
+open class BestWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) = refresh(ctx)
+
+    override fun onAppWidgetOptionsChanged(ctx: Context, manager: AppWidgetManager, id: Int, options: Bundle) = refresh(ctx)
 
     companion object {
+        private const val SPEED_EVERY = 3
+        private var ticks = 0
+
+        /** The ones that show the speed. */
+        private var live: Map<Int, Int> = emptyMap()
+
         fun refresh(ctx: Context) {
             val manager = AppWidgetManager.getInstance(ctx) ?: return
-            val ids = manager.getAppWidgetIds(ComponentName(ctx, BestWidget::class.java))
-            if (ids.isNotEmpty()) update(ctx, manager, ids)
+            val next = HashMap<Int, Int>()
+            for ((cls, own) in listOf(BestWidgetSmall::class.java to R.layout.widget_small, BestWidget::class.java to R.layout.widget_best, BestWidgetLarge::class.java to R.layout.widget_large)) {
+                for (id in manager.getAppWidgetIds(ComponentName(ctx, cls))) if (update(ctx, manager, id, own)) next[id] = own
+            }
+            live = next
         }
 
-        private fun update(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
+        /** Each second while connected (main thread); the speed is drawn less often, and only while the screen is on. */
+        fun tick(ctx: Context) {
+            if (live.isEmpty() || ++ticks % SPEED_EVERY != 0) return
+            if (ctx.getSystemService(PowerManager::class.java)?.isInteractive == false) return
+            val manager = AppWidgetManager.getInstance(ctx) ?: return
+            for ((id, own) in live) update(ctx, manager, id, own)
+        }
+
+        /** True when this widget shows the speed. */
+        private fun update(ctx: Context, manager: AppWidgetManager, id: Int, own: Int): Boolean {
+            val o = manager.getAppWidgetOptions(id)
+            val tall = fit(own, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT))
+            val wide = fit(own, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT))
+            manager.updateAppWidget(id, if (tall == wide) draw(ctx, tall) else RemoteViews(draw(ctx, wide), draw(ctx, tall)))
+            return tall == R.layout.widget_large || wide == R.layout.widget_large
+        }
+
+        /** The look for a size in dp; `own` is the widget's first look, used while its size is not known. */
+        private fun fit(own: Int, w: Int, h: Int): Int = when {
+            w <= 0 || h <= 0 -> own
+            w < 130 -> R.layout.widget_small
+            w >= 200 && h >= (if (own == R.layout.widget_large) 120 else 140) -> R.layout.widget_large
+            else -> R.layout.widget_best
+        }
+
+        private fun draw(ctx: Context, layout: Int): RemoteViews {
             val s = VpnState.current
             val on = s.phase == VpnState.Phase.CONNECTED
             val busy = s.phase == VpnState.Phase.CONNECTING || s.phase == VpnState.Phase.STOPPING
+            val state = ctx.getString(if (on) R.string.widget_on else if (busy) R.string.widget_busy else R.string.widget_off)
             val tap = PendingIntent.getBroadcast(
                 ctx, 0, Intent(ctx, WidgetToggleReceiver::class.java),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            for (id in ids) {
-                val v = RemoteViews(ctx.packageName, R.layout.widget_best)
-                v.setImageViewResource(R.id.widget_power, if (on) R.drawable.widget_power_on else R.drawable.widget_power_off)
-                v.setTextViewText(R.id.widget_state, ctx.getString(if (on) R.string.widget_on else if (busy) R.string.widget_busy else R.string.widget_off))
-                v.setTextViewText(R.id.widget_name, (s.name.ifBlank { Session.load(ctx)?.name ?: "" }).take(40))
+            val v = RemoteViews(ctx.packageName, layout)
+            v.setImageViewResource(R.id.widget_power, if (on) R.drawable.widget_power_on else R.drawable.widget_power_off)
+            v.setContentDescription(R.id.widget_power, "$state. ${ctx.getString(R.string.shortcut_toggle)}")
+            if (layout == R.layout.widget_small) {
+                // The button cannot say "please wait" in words.
+                v.setInt(R.id.widget_power, "setImageAlpha", if (busy) 120 else 255)
                 v.setOnClickPendingIntent(R.id.widget_root, tap)
-                manager.updateAppWidget(id, v)
+                return v
             }
+            v.setTextViewText(R.id.widget_state, state)
+            v.setTextViewText(R.id.widget_name, (s.name.ifBlank { Session.load(ctx)?.name ?: "" }).take(40))
+            if (layout == R.layout.widget_best) {
+                v.setOnClickPendingIntent(R.id.widget_root, tap)
+                return v
+            }
+            // The large one: the button connects, the rest opens Best.
+            v.setOnClickPendingIntent(R.id.widget_power, tap)
+            v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(
+                ctx, 0, Intent(ctx, com.best.client.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ))
+            val t = if (on) VpnState.traffic else VpnState.Traffic(0, 0, 0, 0)
+            v.setTextViewText(R.id.widget_down, "↓ ${BestVpnService.rate(t.downRate)}")
+            v.setTextViewText(R.id.widget_up, "↑ ${BestVpnService.rate(t.upRate)}")
+            v.setTextViewText(R.id.widget_down_total, size(t.downTotal))
+            v.setTextViewText(R.id.widget_up_total, size(t.upTotal))
+            v.setViewVisibility(R.id.widget_time, if (on) View.VISIBLE else View.INVISIBLE)
+            v.setChronometer(R.id.widget_time, if (on) s.since else SystemClock.elapsedRealtime(), null, on)
+            return v
+        }
+
+        private fun size(bytes: Long): String {
+            val mb = bytes / 1048576.0
+            return if (mb >= 1000) String.format(Locale.US, "%.2f GB", mb / 1024) else String.format(Locale.US, "%.1f MB", mb)
         }
     }
 }
+
+/** One cell: only the button. */
+class BestWidgetSmall : BestWidget()
+
+/** Two rows: also the speed and how long it has been connected. */
+class BestWidgetLarge : BestWidget()
 
 /** The widget's tap. Not exported: only the widget's own PendingIntent reaches it. */
 class WidgetToggleReceiver : BroadcastReceiver() {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_vpn">اتصال VPN</string>
+    <string name="webview_too_old">يرجى تحديث «Android System WebView» من متجر التطبيقات ثم فتح Best مرة أخرى.</string>
+    <string name="widget_on">متصل</string>
+    <string name="widget_off">غير متصل</string>
+    <string name="widget_busy">يرجى الانتظار…</string>
+    <string name="widget_desc">الاتصال أو قطعه بلمسة واحدة</string>
+    <string name="widget_desc_small">الزر فقط</string>
+    <string name="widget_desc_large">يعرض أيضًا السرعة ومدة الاتصال</string>
+    <string name="shortcut_toggle">اتصال / قطع</string>
+    <string name="shortcut_scan">مسح رمز QR</string>
+    <string name="tasker_start">اتصال</string>
+    <string name="tasker_stop">قطع الاتصال</string>
+    <string name="tasker_toggle">اتصال / قطع</string>
+</resources>

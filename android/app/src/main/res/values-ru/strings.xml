@@ -6,6 +6,8 @@
     <string name="widget_off">Не подключено</string>
     <string name="widget_busy">Подождите…</string>
     <string name="widget_desc">Подключение одним касанием</string>
+    <string name="widget_desc_small">Только кнопка</string>
+    <string name="widget_desc_large">Показывает также скорость и время подключения</string>
     <string name="shortcut_toggle">Подключить / отключить</string>
     <string name="shortcut_scan">Сканировать QR-код</string>
     <string name="tasker_start">Подключить</string>

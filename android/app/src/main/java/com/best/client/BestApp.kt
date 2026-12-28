@@ -15,8 +15,9 @@ class BestApp : Application() {
         super.onCreate()
         initCore()
         createChannels()
-        // The home-screen widget follows the connection.
+        // The home-screen widgets follow the connection.
         com.best.client.vpn.VpnState.onState { com.best.client.vpn.BestWidget.refresh(this) }
+        com.best.client.vpn.VpnState.onTraffic { com.best.client.vpn.BestWidget.tick(this) }
         shortcuts()
     }
 

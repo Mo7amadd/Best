@@ -6,6 +6,8 @@
     <string name="widget_off">未连接</string>
     <string name="widget_busy">请稍候…</string>
     <string name="widget_desc">一键连接或断开</string>
+    <string name="widget_desc_small">仅按钮</string>
+    <string name="widget_desc_large">还显示速度和连接时长</string>
     <string name="shortcut_toggle">连接 / 断开</string>
     <string name="shortcut_scan">扫描二维码</string>
     <string name="tasker_start">连接</string>

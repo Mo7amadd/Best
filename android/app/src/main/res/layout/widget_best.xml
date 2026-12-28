@@ -27,6 +27,7 @@
             android:id="@+id/widget_state"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:text="@string/widget_off"
             android:textColor="#3DD68C"
             android:textSize="13sp" />
 
@@ -36,6 +37,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
+            android:text="@string/app_name"
             android:textColor="#ECEFF3"
             android:textSize="15sp" />
     </LinearLayout>

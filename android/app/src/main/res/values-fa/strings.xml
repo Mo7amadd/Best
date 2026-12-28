@@ -6,6 +6,8 @@
     <string name="widget_off">متصل نیست</string>
     <string name="widget_busy">کمی صبر کنید…</string>
     <string name="widget_desc">وصل و قطع با یک لمس</string>
+    <string name="widget_desc_small">فقط دکمه</string>
+    <string name="widget_desc_large">سرعت و مدت اتصال را هم نشان می‌دهد</string>
     <string name="shortcut_toggle">وصل / قطع</string>
     <string name="shortcut_scan">اسکن کد QR</string>
     <string name="tasker_start">اتصال</string>
