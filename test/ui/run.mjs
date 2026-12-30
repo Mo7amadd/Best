@@ -1532,6 +1532,16 @@ try {
       const tip = await ev(`(() => { const row = document.querySelector('.us-server'), el = row.querySelector('.us-tip'), a = el.getBoundingClientRect(), b = row.getBoundingClientRect();
         return { open: getComputedStyle(el).opacity, inside: a.left >= b.left && a.right <= b.right, text: el.innerText }; })()`);
       assert(tip.open === '1' && tip.inside && /دانلود[^]*آپلود/.test(tip.text), JSON.stringify(tip));
+      // a click on a server: the chart is about it alone, the list stays; a second click shows all again
+      const everything = await ev(`document.querySelectorAll('.us-bar')[29].getAttribute('aria-label')`);
+      const chartOf = () => ev(`({ name: document.querySelector('.us-only')?.textContent || '', pressed: document.querySelectorAll('.us-server[aria-pressed="true"]').length, read: document.getElementById('us-read').textContent, last: document.querySelectorAll('.us-bar')[29].getAttribute('aria-label') })`);
+      const first = await ev(`document.querySelector('.us-server .us-name').textContent`);
+      await click(mx, my); await wait(200);
+      const one = await chartOf();
+      assert(one.name === first && one.pressed === 1 && one.last !== everything && /دانلود/.test(one.read) && (await names()) === listed, `the chart of one server: ${JSON.stringify(one)}`);
+      await click(...await center('.us-server .us-size')); await wait(200);
+      const again = await chartOf();
+      assert(!again.name && !again.pressed && again.last === everything, `not back to all servers: ${JSON.stringify(again)}`);
       // today, the last point of the chart: chosen with the mouse, then the day before with the arrow key
       const [x, y] = await center('.us-bar', 29);
       await click(x, y); await wait(200);

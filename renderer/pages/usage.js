@@ -8,7 +8,9 @@ import { S, ui, api, run, render, formatBytes } from '../app.js';
 import { lastHours, lastDays, lastMonths, sum, topServers, scaleTop, smoothPath, average } from '../usage-days.js';
 
 const REFRESH_MS = 10000;
-const view = { by: 'day', pick: '', point: '', tip: 0 }; // pick: the chosen hour, day or month; point: the one under the mouse or focus; tip: where the mouse is over the servers
+// pick: the chosen hour, day or month; point: the one under the mouse or focus; server: the one the
+// chart is about ('' = all of them); tip: where the mouse is over the servers.
+const view = { by: 'day', pick: '', point: '', server: '', tip: 0 };
 let log = null; // { days, hours, names }
 let timer = 0;
 let counting = false; // connected at the last look: one more look after a disconnect
@@ -34,7 +36,7 @@ export function leaveUsage() {
   clearInterval(timer);
   timer = 0;
   log = null;
-  view.pick = view.point = '';
+  view.pick = view.point = view.server = '';
 }
 
 const date = (d, options) => new Intl.DateTimeFormat(locale(), options).format(d);
@@ -77,9 +79,24 @@ function waves(buckets, top) {
     svg('path', { class: 'up', d: line('up') }), svg('path', { class: 'down', d: down }));
 }
 
+/** The same hours, days or months with the traffic of one server only. */
+const only = (buckets, id) => buckets.map((b) => {
+  const s = b.servers[id];
+  return { ...b, up: 0, down: 0, ...s, servers: s ? { [id]: s } : {} };
+});
+
+function chooseServer(id) {
+  view.server = view.server === id ? '' : id;
+  render();
+  // In a low window the chart may be above the visible part; otherwise nothing moves.
+  if (view.server) document.querySelector('.us-chart').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
 function chart(buckets) {
+  const { range, every } = CHARTS[view.by];
+  const all = sum(buckets);
   const top = scaleTop(Math.max(...buckets.map((b) => Math.max(b.up, b.down))));
-  const line = () => { const b = buckets.find((x) => x.key === (view.point || view.pick)); return b ? t('us_read', { name: longName(b), n: size(b), ...both(b) }) : t('us_hint'); };
+  const line = () => { const b = buckets.find((x) => x.key === (view.point || view.pick)); return b || view.server ? t('us_read', { name: b ? longName(b) : t(range), n: size(b || all), ...both(b || all) }) : t('us_hint'); };
   const point = (e) => {
     const bar = e.type === 'mouseleave' || e.type === 'focusout' ? null : e.target.closest('.us-bar');
     view.point = bar ? bar.dataset.key : '';
@@ -93,11 +110,12 @@ function chart(buckets) {
     e.target.closest('.us-bar')?.[next > 0 ? 'nextElementSibling' : 'previousElementSibling']?.focus();
   };
   const focusable = view.pick || buckets.at(-1).key; // one Tab stop; the arrow keys walk through the rest
-  const { range, every } = CHARTS[view.by];
   return h('section', { class: 'card card-pad us-chart' },
     h('div', { class: 'us-head' },
       segmented(Object.entries(CHARTS).map(([value, c]) => ({ value, label: t(c.label) })), view.by, (v) => { view.by = v; view.pick = view.point = ''; render(); }, { label: t('us_title'), small: true }),
-      h('span', { id: 'us-read', class: 'dim' }, line())),
+      view.server ? h('button', { type: 'button', class: 'us-only', title: t('us_all'), onClick: () => chooseServer(view.server) },
+        h('span', { dir: 'auto' }, serverLabel(view.server)), icon('close', 13)) : null,
+      h('span', { id: 'us-read', class: 'dim', 'data-key': 'read' }, line())),
     h('div', { class: 'us-plot' },
       h('div', { class: 'us-axis dim', 'aria-hidden': 'true' }, [top, top / 2, 0].map((n) => h('span', null, formatBytes(n)))),
       h('div', { class: `us-bars ${view.pick ? 'picked' : ''}`, role: 'group', 'aria-label': t(range), onMouseOver: point, onMouseLeave: point, onFocusIn: point, onFocusOut: point, onKeyDown: keys },
@@ -123,11 +141,11 @@ function servers(buckets) {
     view.tip = Math.round(e.clientX - row.getBoundingClientRect().left);
     e.currentTarget.style.setProperty('--x', `${view.tip}px`);
   };
-  return h('section', { class: 'card card-pad us-servers', style: { '--x': `${view.tip}px` }, onMousemove: follow },
+  return h('section', { class: `card card-pad us-servers ${list.some((s) => s.id === view.server) ? 'picked' : ''}`, style: { '--x': `${view.tip}px` }, onMousemove: follow },
     h('div', { class: 'us-head' },
       h('b', { 'aria-live': 'polite' }, t('us_servers', { d: picked ? longName(picked) : t(CHARTS[view.by].range) })),
       picked ? button(t('us_all'), { variant: 'ghost', size: 'sm', onClick: () => { view.pick = ''; render(); } }) : null),
-    list.length ? list.map((s) => h('div', { class: 'us-server' },
+    list.length ? list.map((s) => h(s.id ? 'button' : 'div', { class: 'us-server', 'data-key': s.id || 'rest', ...(s.id ? { type: 'button', 'aria-pressed': String(s.id === view.server), onClick: () => chooseServer(s.id) } : {}) },
       h('span', { class: 'us-name', dir: 'auto' }, serverLabel(s.id)),
       h('span', { class: 'usage-bar' }, h('span', { style: { width: `${((s.up + s.down) / most) * 100}%` } })),
       h('span', { class: 'us-size' }, size(s)),
@@ -137,7 +155,7 @@ function servers(buckets) {
 async function clearAll() {
   if (!(await confirmDialog({ title: t('us_clear'), message: t('us_clearBody'), confirmLabel: t('delete'), danger: true }))) return;
   if (!(await run(() => api.clearUsage()))) return;
-  view.pick = view.point = '';
+  view.pick = view.point = view.server = '';
   await load();
   toast(t('us_cleared'), 'success');
 }
@@ -156,7 +174,7 @@ export function renderUsage(head) {
   if (!buckets.some((b) => b.key === view.pick)) view.pick = '';
   return page(off,
     h('div', { class: 'us-totals' }, card(t('us_today'), days.at(-1)), card(t('us_7'), sum(days.slice(-7))), card(t('us_30'), sum(days))),
-    chart(buckets),
+    chart(view.server ? only(buckets, view.server) : buckets),
     servers(buckets),
     h('div', { class: 'us-foot dim' }, icon('shield', 15),
       h('span', null, t('us_since', { d: date(new Date(`${first}T12:00`), { dateStyle: 'long' }) })),
