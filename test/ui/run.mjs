@@ -1511,6 +1511,11 @@ try {
       assert(await until((s) => s.answers === 'yes', 15), 'the first server does not answer');
       cores[0].kill();
       assert(await until((s) => s.on === 'ui-alive-b' && s.answers === 'yes', 45), `not moved: ${JSON.stringify(await now())}`);
+      // Servers › Manual: what all of them used together
+      await ev(`[...document.querySelectorAll('.servers .tab')][1].click()`);
+      const own = await settle(() => ev(`(document.querySelector('.subinfo') || {}).innerText || ''`), (v) => /دستی/.test(v), 3000);
+      await ev(`[...document.querySelectorAll('.servers .tab')][0].click()`);
+      assert(/دستی[^]*ترافیک[^]*↓[^]*↑/.test(own), `the line of the Manual group: ${own}`);
       // Connections › Usage: what went through each of them, and the switch between the views stays put
       await ev(`[...document.querySelectorAll('aside .nav-btn')][3].click()`); await wait(300);
       const tabAt = () => ev(`(() => { const r = document.querySelector('.page-title .seg').getBoundingClientRect(); return [r.left, r.top].map(Math.round).join(); })()`);
@@ -1520,11 +1525,6 @@ try {
       const listed = await settle(names, (v) => v.includes('ui-alive-a') && v.includes('ui-alive-b'), 15000);
       assert(/ui-alive-a.*ui-alive-b/.test(listed) && !/ui-alive-c/.test(listed), `servers in Usage: ${listed}`);
       assert(await tabAt() === place, `the switch moved from ${place} to ${await tabAt()}`);
-      // today, the last point of the chart: chosen with the mouse, then the day before with the arrow key
-      const [x, y] = await center('.us-bar', 29);
-      await click(x, y); await wait(200);
-      assert(await ev(`document.querySelectorAll('.us-bar')[29].getAttribute('aria-pressed') === 'true'`), 'a click on the chart does not choose the day');
-      assert((await names()) === listed, 'today shows other servers');
       // the mouse over a server: its download and upload, in a bubble that stays inside the row's width
       const [mx, my] = await center('.us-server .us-size');
       for (const x of [mx - 1, mx]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: my });
@@ -1532,6 +1532,11 @@ try {
       const tip = await ev(`(() => { const row = document.querySelector('.us-server'), el = row.querySelector('.us-tip'), a = el.getBoundingClientRect(), b = row.getBoundingClientRect();
         return { open: getComputedStyle(el).opacity, inside: a.left >= b.left && a.right <= b.right, text: el.innerText }; })()`);
       assert(tip.open === '1' && tip.inside && /دانلود[^]*آپلود/.test(tip.text), JSON.stringify(tip));
+      // today, the last point of the chart: chosen with the mouse, then the day before with the arrow key
+      const [x, y] = await center('.us-bar', 29);
+      await click(x, y); await wait(200);
+      assert(await ev(`document.querySelectorAll('.us-bar')[29].getAttribute('aria-pressed') === 'true'`), 'a click on the chart does not choose the day');
+      assert((await names()) === listed, 'today shows other servers');
       const read = () => ev(`document.getElementById('us-read').textContent`);
       const today = await read();
       await ev(`(() => { const b = document.querySelectorAll('.us-bar')[29]; b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft', bubbles: true })); })()`);

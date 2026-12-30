@@ -730,6 +730,17 @@ export function subUsageBar(sub) {
   return h('span', { class: `usage-bar ${part >= 0.95 ? 'out' : part >= 0.8 ? 'low' : ''}` }, h('span', { style: { width: `${Math.min(100, part * 100)}%` } }));
 }
 
+/** The same line for the servers added by hand: no panel tells about them, so what Best counted itself. */
+function manualInfo() {
+  const own = S.servers.filter((s) => !s.subId);
+  const all = (key) => own.reduce((n, s) => n + (s[key] || 0), 0);
+  const [up, down] = [all('usageUp'), all('usageDown')];
+  return h('div', { class: 'subinfo', title: t('manual_help') },
+    h('b', null, t('group_manual')),
+    h('span', { class: 'usage' }, `${t('traffic')}: `, ltr(formatBytes(up + down))),
+    h('span', null, t('us_both', { down: formatBytes(down), up: formatBytes(up) })));
+}
+
 function subInfo(sub) {
   const i = sub.info || {};
   const used = (i.upload || 0) + (i.download || 0);
@@ -880,7 +891,7 @@ function serversCard() {
 
   return h('section', { class: 'card servers', 'aria-label': t('nav_servers') },
     head,
-    currentSub ? subInfo(currentSub) : null,
+    currentSub ? subInfo(currentSub) : ui.group === 'manual' && !groupEmpty ? manualInfo() : null,
     // Between the toolbar and the rows, over the column names: in the flow they pushed every row
     // away from under the mouse as they came and went. A running test shows first.
     testing || bulk ? h('div', { class: 'list-bar' }, testProgress() || bulk) : null,

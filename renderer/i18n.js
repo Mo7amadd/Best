@@ -396,6 +396,7 @@ const fa = {
   subs_failed: 'آخرین تلاش ناموفق',
   subs_updatedAt: 'آخرین به‌روزرسانی: {time}',
   subs_ago: '{ago} به‌روز شد',
+  manual_help: 'سرورهای خودت؛ خود Best از وقتی اضافه شدند روی همین کامپیوتر شمرده است',
 };
 
 const en = {
@@ -782,6 +783,7 @@ const en = {
   subs_failed: 'Last update failed',
   subs_updatedAt: 'Last update: {time}',
   subs_ago: 'Updated {ago}',
+  manual_help: 'Your own servers; counted by Best on this computer since they were added',
 };
 
 const ru = {
@@ -1168,6 +1170,7 @@ const ru = {
   subs_failed: 'Сбой обновления',
   subs_updatedAt: 'Последнее обновление: {time}',
   subs_ago: 'Обн. {ago}',
+  manual_help: 'Ваши серверы; Best считает на этом компьютере с момента добавления',
 };
 
 const zh = {
@@ -2057,6 +2060,7 @@ const zh = {
   subs_failed: '上次更新失败',
   subs_updatedAt: '上次更新：{time}',
   subs_ago: '{ago}更新',
+  manual_help: '你自己的服务器；由 Best 在本机自添加起统计',
 };
 
 const DICTS = { fa, en, ru, zh };
