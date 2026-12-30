@@ -8,7 +8,7 @@ import { S, ui, api, run, render, formatBytes } from '../app.js';
 import { lastHours, lastDays, lastMonths, sum, topServers, scaleTop, smoothPath, average } from '../usage-days.js';
 
 const REFRESH_MS = 10000;
-const view = { by: 'day', pick: '', point: '' }; // pick: the chosen hour, day or month; point: the one under the mouse or focus
+const view = { by: 'day', pick: '', point: '', tip: 0 }; // pick: the chosen hour, day or month; point: the one under the mouse or focus; tip: where the mouse is over the servers
 let log = null; // { days, hours, names }
 let timer = 0;
 let counting = false; // connected at the last look: one more look after a disconnect
@@ -116,14 +116,22 @@ function servers(buckets) {
   const picked = buckets.find((b) => b.key === view.pick);
   const list = topServers(picked || sum(buckets));
   const most = list.length ? Math.max(...list.map((s) => s.up + s.down)) : 0;
-  return h('section', { class: 'card card-pad us-servers' },
+  // The bubble of a row stands above the mouse; kept in `view`, so a refresh of the page leaves it there.
+  const follow = (e) => {
+    const row = e.target.closest('.us-server');
+    if (!row) return;
+    view.tip = Math.round(e.clientX - row.getBoundingClientRect().left);
+    e.currentTarget.style.setProperty('--x', `${view.tip}px`);
+  };
+  return h('section', { class: 'card card-pad us-servers', style: { '--x': `${view.tip}px` }, onMousemove: follow },
     h('div', { class: 'us-head' },
       h('b', { 'aria-live': 'polite' }, t('us_servers', { d: picked ? longName(picked) : t(CHARTS[view.by].range) })),
       picked ? button(t('us_all'), { variant: 'ghost', size: 'sm', onClick: () => { view.pick = ''; render(); } }) : null),
-    list.length ? list.map((s) => h('div', { class: 'us-server', title: t('us_both', both(s)) },
+    list.length ? list.map((s) => h('div', { class: 'us-server' },
       h('span', { class: 'us-name', dir: 'auto' }, serverLabel(s.id)),
       h('span', { class: 'usage-bar' }, h('span', { style: { width: `${((s.up + s.down) / most) * 100}%` } })),
-      h('span', { class: 'us-size' }, size(s)))) : h('p', { class: 'dim' }, t('us_none')));
+      h('span', { class: 'us-size' }, size(s)),
+      h('span', { class: 'us-tip us-legend' }, ['down', 'up'].map((way) => h('span', { class: way }, t(way === 'down' ? 'download' : 'upload'), h('b', null, both(s)[way])))))) : h('p', { class: 'dim' }, t('us_none')));
 }
 
 async function clearAll() {

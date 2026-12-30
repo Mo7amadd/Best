@@ -1525,6 +1525,13 @@ try {
       await click(x, y); await wait(200);
       assert(await ev(`document.querySelectorAll('.us-bar')[29].getAttribute('aria-pressed') === 'true'`), 'a click on the chart does not choose the day');
       assert((await names()) === listed, 'today shows other servers');
+      // the mouse over a server: its download and upload, in a bubble that stays inside the row's width
+      const [mx, my] = await center('.us-server .us-size');
+      for (const x of [mx - 1, mx]) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: my });
+      await wait(150);
+      const tip = await ev(`(() => { const row = document.querySelector('.us-server'), el = row.querySelector('.us-tip'), a = el.getBoundingClientRect(), b = row.getBoundingClientRect();
+        return { open: getComputedStyle(el).opacity, inside: a.left >= b.left && a.right <= b.right, text: el.innerText }; })()`);
+      assert(tip.open === '1' && tip.inside && /دانلود[^]*آپلود/.test(tip.text), JSON.stringify(tip));
       const read = () => ev(`document.getElementById('us-read').textContent`);
       const today = await read();
       await ev(`(() => { const b = document.querySelectorAll('.us-bar')[29]; b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: document.documentElement.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft', bubbles: true })); })()`);

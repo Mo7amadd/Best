@@ -895,14 +895,18 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .us-legend .avg::before { border-top-style: dotted; border-color: var(--accent); }
 .us-days { grid-column: 2; display: flex; }
 .us-days span { flex: 1 1 0; width: 0; display: flex; justify-content: center; white-space: nowrap; }
-.us-servers { display: flex; flex-direction: column; gap: 10px; }
-.us-servers .us-head { margin-bottom: 0; }
+.us-servers { display: flex; flex-direction: column; }
+.us-servers .us-head { margin-bottom: 5px; }
 .us-servers p { margin: 0; }
-.us-server { display: grid; grid-template-columns: minmax(120px, 240px) minmax(0, 1fr) 84px; align-items: center; gap: 14px; font-size: 13px; }
+.us-server { position: relative; display: grid; grid-template-columns: minmax(120px, 240px) minmax(0, 1fr) 84px; align-items: center; gap: 14px; padding: 5px 0; font-size: 13px; }
+.us-server:hover .us-name, .us-server:hover .us-size { color: var(--accent); }
 .us-server .us-name { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [dir="rtl"] .us-server .us-name { text-align: right; } /* a Latin name too, but cut at its own end */
 .us-server .usage-bar { width: 100%; }
 .us-server .us-size { text-align: end; white-space: nowrap; }
+.us-tip { position: absolute; bottom: 100%; left: clamp(160px, var(--x), calc(100% - 160px)); translate: -50%; z-index: 2; flex-wrap: nowrap; margin: 0; padding: 7px 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-2); box-shadow: var(--shadow); font-size: 12.5px; white-space: nowrap; pointer-events: none; opacity: 0; }
+.us-server:hover .us-tip { opacity: 1; }
+.us-tip b { font-weight: 600; color: var(--text); }
 .us-foot { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .us-foot .btn { margin-inline-start: auto; flex: none; }
 
