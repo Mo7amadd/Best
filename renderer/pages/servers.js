@@ -50,8 +50,8 @@ function connectionCard() {
   const tags = active ? [
     h('span', { class: 'chip' }, protoLabel(active)),
     h('span', { class: 'chip' }, transportText(active)),
-    active.address ? h('span', { class: 'chip' }, h('bdi', { dir: 'ltr', class: 'ltr mono' }, ui.hideAddr ? maskAddress(active.address) : active.address, active.port ? `:${active.port}` : '')) : null,
-    active.subId ? h('span', { class: 'chip' }, (S.subs.find((x) => x.id === active.subId) || {}).name || '') : null,
+    active.address ? h('span', { class: 'chip cut' }, h('bdi', { dir: 'ltr', class: 'ltr mono' }, ui.hideAddr ? maskAddress(active.address) : active.address, active.port ? `:${active.port}` : '')) : null,
+    active.subId ? h('span', { class: 'chip cut' }, (S.subs.find((x) => x.id === active.subId) || {}).name || '') : null,
     active.core || S.core.core ? h('span', { class: 'chip' }, CORE_LABEL[S.core.running && S.core.serverId === active.id ? S.core.core : active.core] || 'sing-box') : null,
   ] : [];
 
@@ -66,7 +66,7 @@ function connectionCard() {
 
   return h('section', { class: `card conn conn-nopower ${engaged ? 'engaged' : ''}`, 'aria-label': t('connect') },
     h('div', { class: 'conn-info' },
-      h('div', { class: `status ${statusCls}` }, h('span', { class: 'dot' }), h('span', null, statusText), startBtn),
+      h('div', { class: `status ${statusCls}` }, h('span', { class: 'dot' }), h('span', { class: 'status-text', title: statusText }, statusText), startBtn),
       h('div', { class: 'conn-name' },
         h('span', { class: 'name' }, active ? serverName(active) : t('noServerSelected')),
         active && active.delay > 0 ? h('span', { class: 'ms' }, `${num(active.delay)} ${t('ms')}`) : null),
@@ -82,7 +82,7 @@ function connectionCard() {
         h('span', { class: 'stats-slot dim', 'data-drop': '2' },
           h('span', { id: 'st-session' }, ui.stats ? t('st_session', { down: formatBytes(ui.stats.down), up: formatBytes(ui.stats.up) }) : ''),
           h('span', { class: 'stats-room', 'aria-hidden': 'true' }, t('st_session', { down: '999.9 MB', up: '999.9 MB' }))),
-        h('span', { class: 'stats-exit', 'data-drop': '3' }, exitIpChip(running)),
+        h('span', { class: 'stats-exit' }, exitIpChip(running)),
         active && (active.usageDown || active.usageUp) ? h('span', { class: 'dim', 'data-drop': '1', title: t('st_serverTotal_help') }, t('st_serverTotal', { n: formatBytes((active.usageDown || 0) + (active.usageUp || 0)) })) : null) : null)),
     h('div', { class: 'conn-controls' },
       h('div', { class: 'ctl ctl-proxy' },
@@ -112,47 +112,71 @@ export async function offerProxy() {
   offering = false;
 }
 
-/** "Exit IP 🇩🇪 1.2.3.4": the address websites see (checked through the tunnel after connecting). */
 /**
- * The traffic line of the connection card stays on one line. Its full length (everything shown)
- * is what the server side asks for next to the controls (so they move below before anything has
- * to go); where even a whole row is too narrow, items are left out, least needed first (this
- * server in total, this connection, the exit IP) and their text goes into the line's tooltip.
+ * What does not fit never changes the shape of the page (see "two shapes" in styles.css). The traffic
+ * line leaves out what is needed least (this server in total, then this connection), its text goes
+ * into the tooltip of the line, and at last a long exit address is cut. Groups that do not fit in
+ * their row go into the menu at its end; the open one always stays in the row.
  */
-const statsFit = new ResizeObserver((entries) => { for (const e of entries) fitStatsLine(e.target); });
-/** After every redraw (which resets the styles set here) and whenever the line changes size. */
-export function fitConnStats() {
-  const box = document.querySelector('.card.conn .conn-stats');
-  if (!box) return;
-  statsFit.observe(box);
-  fitStatsLine(box);
-}
-// While the exit IP is being asked for (after every switch) its text is short: the line keeps the
-// length it had, so the controls do not change rows for that moment.
-let statsFull = 0;
-function fitStatsLine(box) {
-  if (!box.isConnected) { statsFit.unobserve(box); return; }
-  const drops = [...box.querySelectorAll('[data-drop]')].sort((a, b) => a.dataset.drop - b.dataset.drop);
-  for (const d of drops) d.style.display = '';
-  const info = box.closest('.conn-info');
-  if (info) {
-    // never squeezed beside the controls (they go below instead); alone on its row it takes the row
-    // the length of everything in the line (not the box, which fills its row)
-    const r = [...box.children].map((c) => c.getBoundingClientRect());
-    const full = Math.ceil(Math.max(...r.map((x) => x.right)) - Math.min(...r.map((x) => x.left)));
-    statsFull = !S.exitInfo || S.exitInfo.checking ? Math.max(statsFull, full) : full;
-    const w = `${Math.max(500, statsFull)}px`;
-    if (info.style.flexBasis !== w) { info.style.flexBasis = w; info.style.minWidth = `min(${w}, 100%)`; }
+const FITS = [['.card.conn .conn-stats', fitStatsLine], ['.main-list > .servers-head', fitTabs]];
+const fitWatch = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    // (another page may have taken over the element)
+    const fit = target.isConnected && FITS.find(([sel]) => target.matches(sel));
+    if (fit) fit[1](target); else fitWatch.unobserve(target);
   }
+});
+/** After every redraw (which resets the styles set here) and whenever a line changes size. */
+export function fitServersPage() {
+  for (const [sel, fit] of FITS) {
+    const el = document.querySelector(sel);
+    if (el) { fitWatch.observe(el); fit(el); }
+  }
+}
+function fitStatsLine(box) {
+  const drops = [...box.querySelectorAll('[data-drop]')].sort((a, b) => a.dataset.drop - b.dataset.drop);
+  const exit = box.querySelector('.stats-exit');
+  for (const d of drops) d.style.display = '';
+  exit.classList.remove('cut');
+  const over = () => box.scrollWidth > box.clientWidth + 1;
   const gone = [];
   for (const d of drops) {
-    if (box.scrollWidth <= box.clientWidth + 1) break;
+    if (!over()) break;
     d.style.display = 'none';
     gone.push(d);
   }
+  exit.classList.toggle('cut', over());
   box.onmouseenter = () => { box.title = gone.map((d) => (d.querySelector('#st-session') || d).textContent.trim()).join(' · '); };
 }
+function fitTabs(head) {
+  const row = head.querySelector('.tabs');
+  const tabs = [...row.querySelectorAll('.tab[data-group]')];
+  const more = row.querySelector('.tab-more');
+  for (const x of tabs) x.style.display = '';
+  more.style.display = 'none';
+  const last = row.querySelector('.tab-add');
+  const over = () => { const r = row.getBoundingClientRect(); const a = last.getBoundingClientRect(); return a.right > r.right + 0.1 || a.left < r.left - 0.1; };
+  const open = tabs.find((x) => x.getAttribute('aria-pressed') === 'true');
+  // measured at its full length: it is cut only when nothing else is left to hide
+  if (open) open.style.flexShrink = '0';
+  if (over()) {
+    more.style.display = '';
+    for (const x of tabs.slice(1).reverse()) {
+      if (x === open) continue;
+      x.style.display = 'none';
+      if (!over()) break;
+    }
+  }
+  if (open) open.style.flexShrink = '';
+}
+/** The groups that did not fit in the row. */
+function groupsMenu(anchor) {
+  const hidden = new Set([...anchor.parentElement.querySelectorAll('.tab[data-group]')].filter((x) => x.style.display === 'none').map((x) => x.dataset.group));
+  showMenu(anchor, groupsList().filter((g) => hidden.has(g.id)).map((g) => ({ label: `${g.name} · ${num(g.count)}`, onClick: () => openGroup(g.id) })));
+}
+function openGroup(id) { ui.group = id; localSet('group', id); ui.selected.clear(); render(); }
 
+/** "Exit IP 🇩🇪 1.2.3.4": the address websites see (checked through the tunnel after connecting). */
 function exitIpChip(running) {
   if (S.settings.showExitIp === false) return null;
   const x = S.exitInfo;
@@ -826,12 +850,13 @@ function serversCard() {
   const head = h('div', { class: 'servers-head' },
     h('div', { class: 'tabs', role: 'group', 'aria-label': t('nav_subs') },
       groups.map((g) => h('button', {
-        type: 'button', class: 'tab', 'aria-pressed': String(ui.group === g.id),
+        type: 'button', class: 'tab', 'data-group': g.id, 'aria-pressed': String(ui.group === g.id), title: g.name,
         // subscription tabs are reordered by dragging (the same order as the cards on Subscriptions);
         // "All" and "Manual" stay first
         ...(g.sub ? sortable({ group: 'sub-tabs', id: g.id, axis: 'x', onMove: (from, to, after) => run(() => api.moveSub(from, to, after)) }) : {}),
-        onClick: () => { ui.group = g.id; localSet('group', g.id); ui.selected.clear(); render(); },
-      }, g.name, g.count ? h('span', { class: 'count' }, num(g.count)) : null)),
+        onClick: () => openGroup(g.id),
+      }, h('span', { class: 'tab-name' }, g.name), g.count ? h('span', { class: 'count' }, num(g.count)) : null)),
+      h('button', { type: 'button', class: 'tab tab-more', style: { display: 'none' }, 'aria-label': t('groups_more'), title: t('groups_more'), onClick: (e) => groupsMenu(e.currentTarget) }, icon('more', 16)),
       h('button', { type: 'button', class: 'tab tab-add', 'aria-label': t('addSub'), title: t('addSub'), onClick: () => openSubEditor(null) }, icon('plus', 16))),
     h('div', { class: 'toolbar' },
       h('label', { class: 'search' }, icon('search', 16), h('span', { class: 'sr-only' }, t('search')),
@@ -844,7 +869,7 @@ function serversCard() {
         h('button', { type: 'button', class: 'btn split-main', disabled: testing || groupEmpty, title: IS_MAC ? '⌘R' : 'Ctrl+R', onClick: () => serverActions.test('real') }, icon('bolt', 16), h('span', null, t('test_real'))),
         h('button', { type: 'button', class: 'btn split-mid', 'aria-label': t('test_all'), title: `${t('test_all')}: ${t('test_all_d')}`, disabled: testing || groupEmpty, onClick: () => serverActions.test('all') }, icon('checklist', 16)),
         h('button', { type: 'button', class: 'btn split-more', 'aria-label': t('test_more'), title: t('test_more'), onClick: (e) => testMenu(e.currentTarget) }, icon('chevron', 16, 2.2))),
-      h('button', { type: 'button', class: 'btn', 'data-keep': 'update-btn', disabled: !S.subs.length, onClick: updateGroup }, icon('refresh', 16), h('span', null, t('update'))),
+      h('button', { type: 'button', class: 'btn update-btn', 'data-keep': 'update-btn', 'aria-label': t('update'), title: t('update'), disabled: !S.subs.length, onClick: updateGroup }, icon('refresh', 16), h('span', null, t('update'))),
       button(t('useFastest'), { variant: 'primary', icon: 'bolt', onClick: useFastest, disabled: testing || groupEmpty })));
 
   const bulk = ui.selected.size > 1 ? h('div', { class: 'bulkbar' },
@@ -892,7 +917,7 @@ function serversCard() {
       rowsWindow(list, udp));
   }
 
-  return h('section', { class: 'card servers', 'aria-label': t('nav_servers') },
+  return h('section', { class: 'card servers main-list', 'aria-label': t('nav_servers') },
     head,
     currentSub ? subInfo(currentSub) : ui.group === 'manual' && !groupEmpty ? manualInfo() : null,
     // Between the toolbar and the rows, over the column names: in the flow they pushed every row
@@ -921,6 +946,45 @@ export const serverActions = {
 };
 
 // --------------------------------------------------------------------------- log strip
+/** The upper edge of the open logs: dragging it (or the arrow keys) changes their height, a double-click brings the usual one back. */
+function logsEdge() {
+  const setHeight = (body, px) => {
+    const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 30;
+    body.style.height = px ? `${px}px` : '';
+    // the page has the last word (the server list keeps its rows): remember what it really gave
+    ui.logsHeight = px ? body.offsetHeight : 0;
+    if (px) body.style.height = `${ui.logsHeight}px`;
+    if (atBottom) body.scrollTop = body.scrollHeight;
+  };
+  const save = () => localSet('logsHeight', String(ui.logsHeight || ''));
+  const bodyOf = (e) => e.currentTarget.parentElement.querySelector('.logstrip-body');
+  return h('div', {
+    class: 'logstrip-edge', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': t('logs_edge'), title: t('logs_edge'), tabindex: '0',
+    onDblclick: (e) => { setHeight(bodyOf(e), 0); save(); },
+    onKeydown: (e) => {
+      const step = { ArrowUp: 24, ArrowDown: -24 }[e.key];
+      if (!step) return;
+      e.preventDefault(); e.stopPropagation();
+      setHeight(bodyOf(e), Math.max(1, bodyOf(e).offsetHeight + step)); save();
+    },
+    onMousedown: (e) => e.preventDefault(), // no text selection
+    onPointerdown: (e) => {
+      if (e.button !== 0) return;
+      const edge = e.currentTarget;
+      const body = bodyOf(e);
+      const start = body.offsetHeight;
+      const y0 = e.clientY;
+      const move = (m) => {
+        if (!m.buttons) end(); // let go outside the window
+        else if (body.isConnected && m.clientY !== y0) setHeight(body, Math.max(1, start + y0 - m.clientY));
+      };
+      const end = () => { edge.removeEventListener('pointermove', move); edge.removeEventListener('lostpointercapture', end); save(); };
+      edge.addEventListener('pointermove', move);
+      edge.addEventListener('lostpointercapture', end);
+      edge.setPointerCapture(e.pointerId);
+    },
+  });
+}
 function logStrip() {
   const last = ui.logs[ui.logs.length - 1];
   return h('section', { class: 'logstrip', 'aria-label': t('logs') },
@@ -929,7 +993,8 @@ function logStrip() {
       h('span', { class: `logstrip-last ${last ? '' : 'is-empty'}`, id: 'log-last' }, last ? `${last.time}  ${last.text}` : t('noLogs')),
       button(ui.logsOpen ? t('hideLogs') : t('showLogs'), { size: 'sm', onClick: () => { ui.logsOpen = !ui.logsOpen; render(); } }),
       button('', { size: 'sm', icon: 'logs', variant: 'ghost', title: t('nav_logs'), onClick: () => go('logs') })),
-    ui.logsOpen ? h('div', { class: 'logstrip-body', id: 'log-strip-body', 'data-scroll': 'logstrip' }, ui.logs.slice(-200).map(logLine)) : null);
+    ui.logsOpen ? h('div', { class: 'logstrip-body', id: 'log-strip-body', 'data-scroll': 'logstrip', style: ui.logsHeight ? { height: `${ui.logsHeight}px` } : null }, ui.logs.slice(-200).map(logLine)) : null,
+    ui.logsOpen ? logsEdge() : null);
 }
 
 export function renderServers() {

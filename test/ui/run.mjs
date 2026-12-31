@@ -1208,6 +1208,48 @@ try {
     }
   });
 
+  await check('servers page: only the width of the window chooses between its two shapes; the log strip stays at the bottom; dragging its edge changes the height', async () => {
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`);
+    const shape = () => ev(`(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(); const strip = q('.logstrip'); const page = document.querySelector('.page');
+      return { beside: q('.conn-controls').top < q('.conn-info').bottom && q('.toolbar').top < q('.servers-head .tabs').bottom, below: q('.conn-controls').top >= q('.conn-info').bottom - 1 && q('.toolbar').top >= q('.servers-head .tabs').bottom - 1, gap: Math.round(innerHeight - strip.bottom), scrolls: page.scrollHeight > page.clientHeight + 1 }; })()`);
+    const size = (width, height = 860) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const logs = () => ev(`Math.round(document.querySelector('.logstrip-body').offsetHeight)`);
+    try {
+      for (const lang of ['en', 'ru', 'fa']) {
+        await ev(`best.setSettings({ language: '${lang}' })`);
+        for (const [width, wide] of [[1100, false], [1299, false], [1300, true], [1529, true], [2048, true]]) {
+          await size(width); await wait(150);
+          const s = await shape();
+          assert(wide ? s.beside : s.below, `${lang} ${width}: another shape: ${JSON.stringify(s)}`);
+          assert(s.gap === 14, `${lang} ${width}: the log strip is not at the bottom: ${JSON.stringify(s)}`);
+        }
+      }
+      await size(1529, 1000);
+      await ev(`document.querySelector('.logstrip-head .btn').click()`); await wait(200);
+      assert(await logs() === 220, `usual height ${await logs()}`);
+      const drag = async (dy) => {
+        const { x, y } = await ev(`(() => { const r = document.querySelector('.logstrip-edge').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 4 }; })()`);
+        const at = (type, yy, buttons) => send('Input.dispatchMouseEvent', { type, x, y: yy, button: 'left', buttons, clickCount: 1 });
+        await at('mousePressed', y, 1); await at('mouseMoved', y + dy / 2, 1); await at('mouseMoved', y + dy, 1); await at('mouseReleased', y + dy, 0); await wait(150);
+      };
+      await drag(-60);
+      assert(await logs() === 280, `60 up: ${await logs()}`);
+      await ev(`best.setSettings({ language: 'en' })`); await wait(200);
+      assert(await logs() === 280, 'the height was lost on a redraw');
+      await drag(-700);
+      const most = await logs(); const s = await shape();
+      assert(most > 280 && !s.scrolls && s.gap === 14, `as high as it goes: ${most} ${JSON.stringify(s)}`);
+      await drag(700);
+      assert(await logs() >= 80 && await logs() < 110, `as low as it goes: ${await logs()}`);
+      await ev(`document.querySelector('.logstrip-edge').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`); await wait(100);
+      assert(await logs() === 220, 'double-click did not bring the usual height back');
+    } finally {
+      await ev(`if (document.querySelector('.logstrip-body')) document.querySelector('.logstrip-head .btn').click()`);
+      await ev(`best.setSettings({ language: 'fa' })`);
+      await size(1400, 820);
+    }
+  });
+
   await check('hidden addresses keep the size of the real ones (connection card): nothing moves', async () => {
     const measure = () => ev(`(() => { const c = document.querySelector('.card.conn'); const chip = [...c.querySelectorAll('.conn-tags .chip')].find((x) => x.querySelector('bdi')); const ip = c.querySelector('.exit-ip bdi'); return [Math.round(chip.getBoundingClientRect().width), Math.round(ip.getBoundingClientRect().width), Math.round(c.getBoundingClientRect().height), Math.round(ip.getBoundingClientRect().top)].join(','); })()`);
     const set = (hide) => ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); const s = await best.getState(); const a = s.servers.find((x) => x.remark === 'ui-num-a'); m.S.activeId = a.id; m.S.core = { ...m.S.core, running: true, serverId: a.id, core: 'xray' }; m.S.exitInfo = { ip: '206.189.15.19', cc: 'NL' }; m.ui.hideAddr = ${hide}; m.render(); })()`);

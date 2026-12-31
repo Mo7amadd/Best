@@ -397,6 +397,8 @@ const fa = {
   subs_updatedAt: 'آخرین به‌روزرسانی: {time}',
   subs_ago: '{ago} به‌روز شد',
   manual_help: 'سرورهای خودت؛ خود Best از وقتی اضافه شدند روی همین کامپیوتر شمرده است',
+  groups_more: 'گروه‌های دیگر',
+  logs_edge: 'بکشید تا بلندتر یا کوتاه‌تر شود؛ دوبار کلیک: اندازه‌ی همیشگی',
 };
 
 const en = {
@@ -784,6 +786,8 @@ const en = {
   subs_updatedAt: 'Last update: {time}',
   subs_ago: 'Updated {ago}',
   manual_help: 'Your own servers; counted by Best on this computer since they were added',
+  groups_more: 'More groups',
+  logs_edge: 'Drag to change the height; double-click for the usual size',
 };
 
 const ru = {
@@ -1171,6 +1175,8 @@ const ru = {
   subs_updatedAt: 'Последнее обновление: {time}',
   subs_ago: 'Обн. {ago}',
   manual_help: 'Ваши серверы; Best считает на этом компьютере с момента добавления',
+  groups_more: 'Другие группы',
+  logs_edge: 'Потяните, чтобы изменить высоту; двойной щелчок — обычный размер',
 };
 
 const zh = {
@@ -2061,6 +2067,8 @@ const zh = {
   subs_updatedAt: '上次更新：{time}',
   subs_ago: '{ago}更新',
   manual_help: '你自己的服务器；由 Best 在本机自添加起统计',
+  groups_more: '更多分组',
+  logs_edge: '拖动可调整高度；双击恢复默认大小',
 };
 
 const DICTS = { fa, en, ru, zh };

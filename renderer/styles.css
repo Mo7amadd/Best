@@ -251,6 +251,7 @@ html[dir="rtl"] .tun-btn { padding: 0 6px 0 12px; }
 
 /* ----------------------------------------------------------------- servers card */
 .servers { display: flex; flex-direction: column; min-width: 0; min-height: 320px; }
+.servers.main-list { flex: 1 1000000 auto; } /* down to the log strip, however short the list; it gives way to the logs first */
 .servers-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px 10px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .tab { min-height: 36px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text-3); font-size: 13px; font-weight: 500; display: inline-flex; gap: 6px; align-items: center; }
@@ -323,7 +324,14 @@ html[dir="rtl"] .cell-addr { text-align: right; }
 .logstrip-head { display: flex; align-items: center; gap: 12px; padding: 5px 8px 5px 16px; color: var(--text-4); }
 html[dir="rtl"] .logstrip-head { padding: 5px 16px 5px 8px; }
 .logstrip-last { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-3); direction: ltr; text-align: left; }
-.logstrip-body { max-height: 220px; overflow: auto; padding: 10px 16px 14px; border-top: 1px solid var(--border-soft); }
+.logstrip:has(> .logstrip-body) { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-height: 140px; }
+.main-list:has(+ .logstrip > .logstrip-body) { min-height: 220px; }
+.logstrip-head { flex: none; }
+.logstrip-edge { position: absolute; inset: 0 0 auto; height: 9px; cursor: ns-resize; touch-action: none; }
+.logstrip-edge::after { content: ''; position: absolute; top: 3px; left: calc(50% - 18px); width: 36px; height: 3px; border-radius: 2px; background: var(--border-strong); transition: background .12s ease; }
+.logstrip-edge:is(:hover, :active, :focus-visible)::after { background: var(--accent); }
+.logstrip-edge:focus-visible { outline: none; }
+.logstrip-body { height: 220px; min-height: 90px; overflow: auto; padding: 10px 16px 14px; border-top: 1px solid var(--border-soft); }
 .logline { display: flex; gap: 12px; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.7; direction: ltr; text-align: left; }
 .logline .t { color: var(--text-4); flex: 0 0 auto; }
 .logline .s { flex: 0 0 64px; color: var(--text-4); }
@@ -527,18 +535,6 @@ kbd { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px s
 .cell-name .pill { flex: 0 0 auto; }
 .conn-tags .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Windows draws its min/max/close buttons at the top-right; in RTL the sidebar sits there. */
-/* Connection card: proxy · routing · TUN always stay on one row. */
-.conn { display: grid; grid-template-columns: auto minmax(200px, 1fr) auto; align-items: center; gap: 16px; }
-.conn-controls { display: grid; grid-template-columns: minmax(250px, 360px) minmax(150px, 200px) auto; gap: 18px; align-items: start; }
-.conn-controls .seg-btn { padding: 4px 8px; }
-@media (max-width: 1440px) {
-  .conn { grid-template-columns: auto minmax(0, 1fr); }
-  .conn-controls { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(150px, 210px) auto; }
-}
-@media (max-width: 760px) {
-  .conn-controls { grid-template-columns: minmax(0, 1fr) auto; }
-  .conn-controls .ctl-proxy { grid-column: 1 / -1; }
-}
 .logline { align-items: baseline; }
 .logline .lv { flex: 0 0 42px; font-size: 10.5px; font-weight: 600; padding: 0 5px; border-radius: 4px; text-align: center; color: var(--text-3); background: var(--chip); line-height: 1.6; }
 .logline .lv-warning { color: var(--fair); background: color-mix(in srgb, var(--fair) 14%, transparent); }
@@ -645,22 +641,54 @@ html[dir="rtl"] .upd-banner { padding: 10px 16px 10px 10px; }
 /* Soft, light blur (like frosted text) instead of dark blocks. */
 .blurred { filter: blur(3.6px); opacity: 1; color: var(--text-2); text-shadow: 0 0 7px color-mix(in srgb, var(--text) 55%, transparent); font-family: Inter, sans-serif; letter-spacing: .4px; }
 /* Connection card without a power button. */
-.conn.conn-nopower { grid-template-columns: minmax(220px, 1fr) auto; }
 .conn.conn-nopower.engaged { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-.conn-nopower .status { flex-wrap: wrap; min-height: 30px; } /* as tall as its button, with or without one */
+.conn-nopower .status { min-height: 30px; white-space: nowrap; } /* as tall as its button, with or without one */
 .conn-nopower .status.warn { color: var(--fair); }
 .conn-nopower .status .btn { margin-inline-start: 6px; }
-@media (max-width: 1440px) {
-  .conn.conn-nopower { grid-template-columns: minmax(0, 1fr); }
+/* The Servers page has two shapes, and only the width of the window chooses between them. No text (a
+   long name, many subscriptions, another language) changes the shape: it is cut, left out or goes
+   into a menu. From 1300px: the server beside the controls, the groups beside the tools. */
+.conn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 24px; }
+.conn-controls { display: grid; grid-template-columns: max-content clamp(150px, 11vw, 200px) max-content; gap: 18px; align-items: start; }
+.conn-controls .seg-btn { flex: 1 0 auto; min-width: 54px; padding: 4px clamp(10px, calc(1.8vw - 11px), 25px); font-size: 14px; } /* easy to hit; roomier in a wider window */
+.conn-notes { width: 0; min-width: 100%; } /* the note takes the width of the controls and never widens them */
+.conn-notes .help { flex: 1 1 0; }
+.conn-notes .link-btn { flex: none; }
+.conn-name { flex-wrap: nowrap; }
+.conn-name .ms { flex: none; }
+.conn-tags { flex-wrap: nowrap; min-width: 0; }
+.conn-tags .chip { flex: 0 0 auto; }
+.conn-tags .chip.cut { display: block; flex: 0 1 auto; min-width: 48px; }
+.status > * { flex: none; }
+.status .status-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.main-list > .servers-head, .main-list .tabs, .toolbar, .subinfo { flex-wrap: nowrap; }
+.main-list .tabs { flex: 1 1 auto; min-width: 0; }
+.main-list .tab { flex: none; padding-inline: 12px; white-space: nowrap; }
+.main-list .tab-add { padding: 0; }
+.main-list .tab[aria-pressed="true"] { flex: 0 1 auto; min-width: 0; }
+.tab-name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+.toolbar { flex: 0 1000000 auto; } /* the search field gives way first, then groups go into the menu */
+.toolbar > * { flex: none; }
+.toolbar .search { flex: 0 1 240px; min-width: 120px; }
+.toolbar .search input { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.subinfo { white-space: nowrap; overflow: hidden; }
+.subinfo > * { flex: none; }
+.subinfo > .grow { flex: 1 1 0; }
+.subinfo > :is(b, .dim) { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 1300px) and (max-width: 1439.9px) {
+  .update-btn span { display: none; } /* its icon says it; the room goes to the groups */
 }
-/* The server side and the controls share a row only while the server side keeps the whole traffic
-   line (its length, measured in every language, is set as the flex basis by servers.js); otherwise
-   the controls go below at full width, as before. */
-.conn.conn-nopower { display: flex; flex-wrap: wrap; }
-.conn.conn-nopower > .conn-info { flex: 1000 1 500px; }
-.conn.conn-nopower > .conn-controls { flex: 1 1 auto; grid-template-columns: minmax(250px, 1fr) minmax(150px, 210px) auto; }
-@media (max-width: 760px) {
-  .conn.conn-nopower > .conn-controls { grid-template-columns: minmax(0, 1fr) auto; }
+/* Below: the controls under the server, the tools under the groups. */
+@media (max-width: 1299.9px) {
+  .conn { grid-template-columns: minmax(0, 1fr); }
+  .conn-controls { grid-template-columns: minmax(0, 1fr) minmax(150px, 210px) max-content; }
+  .main-list > .servers-head { flex-direction: column; align-items: stretch; }
+}
+/* Only with a large interface size in a small window. */
+@media (max-width: 860px) {
+  .conn-controls { grid-template-columns: minmax(0, 1fr) max-content; }
+  .conn-controls .ctl-proxy { grid-column: 1 / -1; }
+  .toolbar { flex-wrap: wrap; }
 }
 /* Hidden address: a soft frosted band (v0.1.4 final). */
 .blurred {
@@ -850,6 +878,9 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .conn-stats > * { flex: 0 0 auto; }
 /* centred like the rest, not on a text baseline (a hidden, blurred address must not move it a pixel) */
 .conn-stats > .stats-exit { display: inline-flex; align-items: center; }
+.conn-stats > .stats-exit.cut { flex: 0 1 auto; min-width: 0; }
+.stats-exit.cut .exit-ip-line, .stats-exit.cut .exit-ip { min-width: 0; }
+.stats-exit.cut .exit-ip bdi { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* "This connection: …" over an invisible copy at its widest: the line keeps its length as it counts up. */
 .conn-stats .stats-slot { display: inline-grid; }
 .conn-stats .stats-slot > * { grid-area: 1 / 1; }

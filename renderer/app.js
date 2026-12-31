@@ -3,7 +3,7 @@
 import { h, mount, icon, toast, ltr } from './dom.js';
 import { errorText, plain } from './errors.js';
 import { t, setLanguage, num, IS_MAC } from './i18n.js';
-import { renderServers, onTestResult, fitConnStats, importResult, offerProxy } from './pages/servers.js';
+import { renderServers, onTestResult, fitServersPage, importResult, offerProxy } from './pages/servers.js';
 import { acceptDroppedFiles } from './pages/ovpn.js';
 import { renderSubs, takeLink } from './pages/subs.js';
 import { renderRouting } from './pages/routing.js';
@@ -24,6 +24,7 @@ export const ui = {
   selected: new Set(),
   lastClicked: '',
   logsOpen: false,
+  logsHeight: Number(localGet('logsHeight', '')) || 0, // 0: the usual height
   hideAddr: localGet('hideAddr', '0') === '1',
   testing: null,
   busy: false,
@@ -161,7 +162,7 @@ const NAV = [
  * the page while the mouse rests on it or the keyboard is in it). In a narrow window it is always
  * unpinned and the pin button is hidden. Pin choice: button or Ctrl+B, remembered in Settings.
  */
-const narrowQuery = window.matchMedia('(max-width: 980px)');
+const narrowQuery = window.matchMedia('(max-width: 1100px)');
 ui.narrow = narrowQuery.matches;
 narrowQuery.addEventListener('change', (e) => { ui.narrow = e.matches; ui.sidePeek = false; render(); });
 export function sidebarCollapsed() {
@@ -293,7 +294,7 @@ export function render() {
   const sideMode = sidebarCollapsed() ? 'small' : 'pinned';
   root.classList.toggle('side-small', sideMode === 'small');
   mount(root, sidebar(), page);
-  fitConnStats();
+  fitServersPage();
   if (ui.sideMode && ui.sideMode !== sideMode) animateSidebar(ui.sideMode, sideMode);
   ui.sideMode = sideMode;
 
