@@ -16,15 +16,15 @@ const https = require('https');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const XRAY = 'v26.12.22';
+const XRAY = 'v26.12.31';
 const SINGBOX = 'v1.14.10';
 const FILES = {
   arm64: {
-    xray: { name: 'Xray-macos-arm64-v8a.zip', sha256: 'c3557df4142391c5d10e9f05ef35bd7ed5ea0bb6e6d847eeb03ec350db2f130d' },
+    xray: { name: 'Xray-macos-arm64-v8a.zip', sha256: '02636a54a2ebc5c2783eff93607c038940eb60105a53ecf94e7fc3501d63a069' },
     singbox: { name: 'sing-box-1.14.10-darwin-arm64.tar.gz', sha256: '6a50c4b429911288d4a204d26d17030f113bd2158d0aa4493960baba52740675' },
   },
   x64: {
-    xray: { name: 'Xray-macos-64.zip', sha256: 'feb840618e02b5df981a920f19b00222c5ff939dfde8e56ac2f7b2cf5a91e6da' },
+    xray: { name: 'Xray-macos-64.zip', sha256: 'b0867179d26375fbb77849e4e55bcd82a153646eb240d462b78cf5d78ba5ad1d' },
     singbox: { name: 'sing-box-1.14.10-darwin-amd64.tar.gz', sha256: 'f76d7c2a27e2034f142d94b59f3fdd986822dc5ed7b970925e2098704731a993' },
   },
 };
