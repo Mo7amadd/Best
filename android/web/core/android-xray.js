@@ -18,7 +18,7 @@ const sb = require('../../../src/core/singbox-config');
 const G = require('../../../src/core/group');
 const { parseHosts } = require('../../../src/core/dns');
 const { effectiveRouting } = require('../../../src/core/routing');
-const { flatXrayOutbound } = require('../../../src/core/custom');
+const { sanitizeConfig } = require('../../../src/core/custom');
 const { serverAddresses } = require('../../../src/core/ovpn');
 
 const TUN_TAG = 'tun-in';
@@ -197,22 +197,20 @@ function checkCerts(config) {
 }
 
 /**
- * The user's own Xray config (JSON). Its outbounds, routing and DNS are kept as written; its
- * inbounds are replaced by the VPN interface, and anything that would open a local listener on
- * the phone (api, metrics) is removed. Configs written for sing-box need the sing-box core.
+ * The user's own Xray config (JSON). Its outbounds, routing and DNS are kept; its inbounds are
+ * replaced by the VPN interface. It may come from a subscription, so, as on Windows, everything
+ * that could open a listener on the phone or read, write or delete files of the app is removed
+ * (see sanitizeConfig). Configs written for sing-box need the sing-box core.
  */
 function parseCustom(server) {
   if (server.core && server.core !== 'xray') throw new AndroidConfigError('NEEDS_SINGBOX');
   let c;
   try { c = JSON.parse(server.config); } catch { throw new AndroidConfigError('CORE_CONFIG'); }
   if (!c || typeof c !== 'object' || Array.isArray(c)) throw new AndroidConfigError('CORE_CONFIG');
-  // Older nested outbounds (vnext / servers) become the flat form newer Xray reads.
-  const outbounds = (Array.isArray(c.outbounds) ? c.outbounds : []).filter((o) => o && typeof o === 'object' && !Array.isArray(o)).map(flatXrayOutbound);
-  if (!outbounds.length) throw new AndroidConfigError('CORE_CONFIG');
-  delete c.api;
-  delete c.metrics;
-  delete c.reverse;
-  c.outbounds = outbounds;
+  // Its rules stay as written, also the ones bound to a tag that is not an inbound (dns.tag).
+  const rules = c.routing && Array.isArray(c.routing.rules) ? c.routing.rules : [];
+  c = sanitizeConfig(c, 'xray', rules.flatMap((r) => (r && r.inboundTag) || []));
+  if (!Array.isArray(c.outbounds) || !c.outbounds.length) throw new AndroidConfigError('CORE_CONFIG');
   return checkCerts(c);
 }
 
