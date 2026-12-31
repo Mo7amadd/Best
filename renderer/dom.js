@@ -426,7 +426,7 @@ export function modal({ title, body, actions = [], wide = false, onClose }) {
     actions.length ? h('div', { class: 'modal-actions' }, actions.map((a) => button(a.label, { variant: a.variant, onClick: () => a.onClick(close) }))) : null);
   const overlay = h('div', { class: 'overlay', onMousedown: (e) => { if (e.target === overlay) close(); } }, dialog);
   function onKey(e) {
-    if (e.key === 'Escape') { e.stopPropagation(); close(); }
+    if (e.key === 'Escape') { e.stopPropagation(); if (openMenu) closeMenu(); else close(); } // an open menu closes first
     if (e.key === 'Tab') {
       const f = [...dialog.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((x) => !x.disabled);
       if (!f.length) return;
@@ -511,7 +511,7 @@ export function drawer({ title, onClose, width = 560 }) {
     h('div', { class: 'drawer-head' }, titleEl),
     body, foot);
   const overlay = h('div', { class: 'overlay drawer-overlay', onMousedown: (e) => { if (e.target === overlay) close(); } }, panel);
-  function onKey(e) { if (e.key === 'Escape' && !document.querySelector('.modal')) { e.stopPropagation(); close(); } }
+  function onKey(e) { if (e.key === 'Escape' && !document.querySelector('.modal')) { e.stopPropagation(); if (openMenu) closeMenu(); else close(); } }
   document.addEventListener('keydown', onKey, true);
   document.body.append(overlay);
   return { close, el: panel, body, foot, setTitle: (s) => { titleEl.textContent = s; } };
