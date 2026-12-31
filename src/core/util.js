@@ -140,8 +140,8 @@ function checkSs2022Key(s) {
 // Xray's XDRIVE transport relays traffic through a storage service. Its "local" service creates,
 // writes, lists and deletes files in any folder named by "remoteFolder", and "template" sends
 // requests of any method, header and body to any URL (LAN devices included), so outside JSON may
-// only use the cloud services. The names match Xray's own (case-sensitive) switch.
-const XDRIVE_SERVICES = ['google-drive', 'Google Drive', 's3'];
+// only use the cloud services and a database server ("db", Xray 26.12.31). The names match Xray's own (case-sensitive) switch.
+const XDRIVE_SERVICES = ['google-drive', 'Google Drive', 's3', 'db'];
 // Go matches JSON key names regardless of case ("XDRIVESettings", "Service"…) and lets a later
 // duplicate win, so every spelling of a key is looked at.
 const keysNamed = (obj, name) => Object.keys(obj).filter((k) => k.toLowerCase() === name).map((k) => obj[k]);
@@ -167,7 +167,7 @@ function unsafeXrayJson(v, { files = false } = {}, depth = 0) {
   const xs = keysNamed(v, 'xdrivesettings');
   if (xdrive || xs.length) {
     const cloud = (x) => isPlainObj(x) && keysNamed(x, 'service').length > 0 && keysNamed(x, 'service').every((s) => XDRIVE_SERVICES.includes(s));
-    if (!xs.length || !xs.every(cloud)) return 'an XDRIVE service other than google-drive / s3';
+    if (!xs.length || !xs.every(cloud)) return 'an XDRIVE service other than google-drive / s3 / db';
   }
   for (const d of keysNamed(v, 'downloadsettings')) {
     if (d === null) continue;

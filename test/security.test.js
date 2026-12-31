@@ -116,6 +116,7 @@ test('JSON configs: an XDRIVE outbound may only use a cloud service, in any spel
   const good = [
     out('drive', { network: 'xdrive', xdriveSettings: { service: 'google-drive', secrets: ['a', 'b', 'c'] } }),
     out('s3', { network: 'xdrive', xdriveSettings: { service: 's3', s3: { endpoint: 'https://x.r2.cloudflarestorage.com', bucket: 'b' } } }),
+    out('db', { network: 'xdrive', xdriveSettings: { service: 'db', endpoint: 'postgres://db.example.org/mydb/objects', secrets: ['a', 'b'] } }),
     out('plain', { network: 'xhttp', xhttpSettings: { path: '/' } }),
     out('none', undefined),
     { protocol: 'freedom', tag: 'direct' },
