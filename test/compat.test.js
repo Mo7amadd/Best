@@ -13,6 +13,13 @@ const { DEFAULT_SETTINGS } = require('../src/core/settings');
 const ID = 'b831381d-6324-4d53-ad4f-8cda48b30811';
 const b64 = (x) => Buffer.from(x).toString('base64');
 
+test('sing-box WebSocket over TLS: "h2" or "h3" in the ALPN becomes http/1.1, only "h2,http/1.1" stays', () => {
+  const alpn = (type, list) => singBoxOutbound(parseLink(`vless://${ID}@1.2.3.4:443?type=${type}&security=tls&sni=a.com&alpn=${list}#x`)).tls.alpn;
+  assert.deepStrictEqual(['h2', 'h3,h2,http/1.1', 'http/1.1', 'h2,http/1.1'].map((l) => alpn('ws', l).join()), ['http/1.1', 'http/1.1', 'http/1.1', 'h2,http/1.1']);
+  assert.strictEqual(alpn('ws', ''), undefined);
+  assert.deepStrictEqual([alpn('grpc', 'h2'), alpn('tcp', 'h2')], [['h2'], ['h2']]);
+});
+
 test('sing-box WebSocket: early data comes out of the path, the rest of the query stays', () => {
   const path = (p) => singBoxOutbound(parseLink(`vless://${ID}@1.2.3.4:443?type=ws&security=tls&sni=a.com&path=${encodeURIComponent(p)}#x`)).transport;
   assert.deepStrictEqual([path('/ws?ed=2048&key=v').path, path('/ws?ed=2048&key=v').max_early_data], ['/ws?key=v', 2048]);

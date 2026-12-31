@@ -16,6 +16,9 @@ function tlsBlock(s) {
   const tls = { enabled: true, server_name: s.sni || s.host || s.address };
   if (s.allowInsecure) tls.insecure = true;
   if (s.alpn && s.alpn.length) tls.alpn = s.alpn;
+  // WebSocket speaks HTTP/1.1 only, so a server that picks "h2" or "h3" from the list would not
+  // answer it. Xray corrects the list itself; it keeps "h2,http/1.1", which copies a browser.
+  if (tls.alpn && s.network === 'ws' && tls.alpn.join() !== 'h2,http/1.1') tls.alpn = ['http/1.1'];
   if (s.fingerprint && !['hysteria2', 'tuic'].includes(s.protocol)) {
     tls.utls = { enabled: true, fingerprint: s.fingerprint === 'random' || s.fingerprint === 'randomized' ? 'random' : s.fingerprint };
   }
