@@ -8,8 +8,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFil
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = 'v26.12.22';
-const SHA256 = '6dd2e2a0d7a07713790b96109020667594db920153c5a0e924a7dbfa166330e0';
+const VERSION = 'v26.12.31';
+const SHA256 = 'bb419960ebfc29fb876b533d8e2f232cb5b85c087bfe52fd22a4a5f57d45f99e';
 const URL_ = `https://github.com/2dust/AndroidLibXrayLite/releases/download/${VERSION}/libv2ray.aar`;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');

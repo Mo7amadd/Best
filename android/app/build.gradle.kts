@@ -8,18 +8,18 @@ plugins {
 
 // Xray core for Android (github.com/2dust/AndroidLibXrayLite). Not kept in git: scripts/fetch-libs.mjs
 // downloads it, and the build refuses any file whose SHA-256 is not exactly this one.
-val libv2rayVersion = "v26.12.22"
-val libv2raySha256 = "6dd2e2a0d7a07713790b96109020667594db920153c5a0e924a7dbfa166330e0"
+val libv2rayVersion = "v26.12.31"
+val libv2raySha256 = "bb419960ebfc29fb876b533d8e2f232cb5b85c087bfe52fd22a4a5f57d45f99e"
 
 // sing-box for Android (github.com/SagerNet/sing-box releases), for configs Xray can't open. Not
 // kept in git: scripts/fetch-singbox.mjs unpacks it into src/main/jniLibs, and the build refuses
 // any program whose SHA-256 is not listed here.
-val singboxVersion = "1.14.12"
+val singboxVersion = "1.14.13"
 val singboxSha256 = mapOf(
-    "arm64-v8a/libsingbox.so" to "776fadc514ad93ebfef4ff2924ce5d6fb9cd62ae616495fcc31eb6f8d59b789e",
-    "armeabi-v7a/libsingbox.so" to "12d9d78d079449057184bc6709bfa8bbb7d655dc0856c2c27ed9776281db2686",
-    "x86_64/libsingbox.so" to "b7e1b99ccb91629e8f6926215861c579b18d2451ed6b9ddd1fb896c803be6631",
-    "x86/libsingbox.so" to "6a286b12c21f417b91c76d239d1ad18bd4ca6df476486a798161ce0cfa9e20e5",
+    "arm64-v8a/libsingbox.so" to "0bd6dd0a782974dab9760c43704bbcf8274c51c46bd6d76efc3299e23316bfac",
+    "armeabi-v7a/libsingbox.so" to "519db4b1af0e7988d97397827d018750da2e5ee8b92764bc1b1be3fc6c0b6414",
+    "x86_64/libsingbox.so" to "d0dcd089251f26227ccf6054472763798e7c1c6bc4396414ded240ed526071b0",
+    "x86/libsingbox.so" to "4faa03ccb8b97bb73f8efffcdad11bd800fecf1c7dc249189fe71beb6d00080b",
 )
 
 // Release signing: a properties file outside the repository (storeFile, storePassword, keyAlias,

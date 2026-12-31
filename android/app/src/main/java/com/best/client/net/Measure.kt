@@ -1,6 +1,7 @@
 package com.best.client.net
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.best.client.BuildConfig
 import java.net.InetAddress
@@ -26,13 +27,30 @@ object Measure {
         val withInbounds = (JSONObject(config).optJSONArray("inbounds")?.length() ?: 0) > 0
         val timeout = a.optInt("timeout", 6000).coerceIn(1000, 15_000)
         return try {
-            val ms = if (core != "xray" || withInbounds) Probe.delay(ctx, core, config, url, timeout) else Libv2ray.measureOutboundDelay(config, url)
+            val ms = if (core != "xray" || withInbounds) Probe.delay(ctx, core, config, url, timeout) else xrayDelay(config, url, timeout)
             JSONObject().put("ms", ms).apply { if (ms <= 0) put("error", "failed") }
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) Log.w("BestMeasure", "delay", e)
             JSONObject().put("ms", -1).put("error", reasonOf(e))
         }
     }
+
+    /**
+     * The library stops at the first error, so one dropped connection would show a working server as
+     * failed: asked once more when that error came early, within the same total time.
+     */
+    private fun xrayDelay(config: String, url: String, timeoutMs: Int): Long {
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        return try {
+            Libv2ray.measureOutboundDelay(config, url, seconds(timeoutMs.toLong()))
+        } catch (e: Exception) {
+            val left = end - SystemClock.elapsedRealtime()
+            if (left < 1000) throw e
+            Libv2ray.measureOutboundDelay(config, url, seconds(left))
+        }
+    }
+
+    private fun seconds(ms: Long) = (ms + 999) / 1000
 
     /** Time to open a TCP connection to the server (name lookup not counted), with the reason when it fails. */
     fun tcping(a: JSONObject): JSONObject {
