@@ -1,5 +1,5 @@
 'use strict';
-const { checkSs2022Key } = require('./util');
+const { checkSs2022Key, vlessId } = require('./util');
 // Build sing-box (1.12+ schema) configs.
 //  - buildSingBoxConfig: sing-box as the proxy core (used for Hysteria2 / TUIC).
 //  - buildTunConfig:     sing-box TUN front-end that captures all system traffic and hands it
@@ -74,7 +74,7 @@ function singBoxOutbound(s, tag = 'proxy') {
     case 'vmess':
       return withMux(withTransport(withTls({ type: 'vmess', ...base, uuid: s.uuid, security: !s.cipher || s.cipher === 'auto' ? 'aes-128-gcm' : s.cipher, alter_id: s.alterId || 0 })), s);
     case 'vless': {
-      const o = { type: 'vless', ...base, uuid: s.uuid, packet_encoding: 'xudp' };
+      const o = { type: 'vless', ...base, uuid: vlessId(s.uuid), packet_encoding: 'xudp' };
       if (s.flow) o.flow = 'xtls-rprx-vision';
       return withMux(withTransport(withTls(o)), s);
     }

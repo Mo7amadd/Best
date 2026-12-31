@@ -1,5 +1,5 @@
 'use strict';
-const { checkSs2022Key } = require('./util');
+const { checkSs2022Key, vlessId } = require('./util');
 const { xrayCountryRules } = require('./country');
 // mihomo (Clash.Meta) — the optional third core. Best's server model → a mihomo proxy, Best's
 // routing → mihomo rules. Local ports stay on 127.0.0.1; the controller (live traffic and
@@ -48,7 +48,7 @@ function mihomoProxy(s, name = 'proxy') {
   const base = { name, server: s.address, port: s.port, udp: true };
   let p;
   switch (s.protocol) {
-    case 'vless': p = { ...base, type: 'vless', uuid: s.uuid, ...(s.encryption && s.encryption !== 'none' ? { encryption: s.encryption } : {}), ...(s.flow ? { flow: 'xtls-rprx-vision' } : {}), 'packet-encoding': 'xudp' }; tlsFields(s, p); transport(s, p); return p;
+    case 'vless': p = { ...base, type: 'vless', uuid: vlessId(s.uuid), ...(s.encryption && s.encryption !== 'none' ? { encryption: s.encryption } : {}), ...(s.flow ? { flow: 'xtls-rprx-vision' } : {}), 'packet-encoding': 'xudp' }; tlsFields(s, p); transport(s, p); return p;
     case 'vmess': p = { ...base, type: 'vmess', uuid: s.uuid, alterId: s.alterId || 0, cipher: s.cipher || 'auto' }; tlsFields(s, p); transport(s, p); return p;
     case 'trojan':
       if (!s.tls) throw new Error('mihomo runs Trojan only with TLS'); // plain Trojan stays on Xray / sing-box

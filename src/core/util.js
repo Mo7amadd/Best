@@ -92,6 +92,15 @@ function isIPv6(h) {
   return halves.length === 2 ? n <= 7 : n === 8;
 }
 
+/**
+ * VLESS id with a route for the server at its end ("…:abcd", four hex digits): the route takes the
+ * place of the third group. Xray reads this form since 26.12.31; written out, every core does.
+ */
+function vlessId(id) {
+  const m = /^([0-9a-f]{8}-[0-9a-f]{4}-)[0-9a-f]{4}(-[0-9a-f]{4}-[0-9a-f]{12}):([0-9a-f]{4})$/i.exec(id || '');
+  return m ? m[1] + m[3] + m[2] : id;
+}
+
 function randomId(len = 12) {
   const bytes = new Uint8Array(len);
   globalThis.crypto.getRandomValues(bytes);
@@ -172,5 +181,5 @@ function unsafeXrayJson(v, { files = false } = {}, depth = 0) {
 module.exports = {
   unsafeXrayJson,
   cleanText, safeDecodeURIComponent, decodeComponent, looksLikeBase64, b64decode, b64encode,
-  parsePort, parseHost, randomId, splitList, boolish, checkSs2022Key, isIPv6,
+  parsePort, parseHost, randomId, vlessId, splitList, boolish, checkSs2022Key, isIPv6,
 };

@@ -1,5 +1,5 @@
 'use strict';
-const { checkSs2022Key } = require('./util');
+const { checkSs2022Key, vlessId } = require('./util');
 // Build Xray-core JSON configs from normalized servers + settings + routing.
 
 const XRAY_PROTOCOLS = ['vmess', 'vless', 'trojan', 'shadowsocks', 'socks', 'http', 'wireguard', 'masque'];
@@ -205,7 +205,7 @@ function outboundSettings(s) {
     case 'vmess':
       return { address: s.address, port: s.port, id: s.uuid, security: s.cipher || 'auto' };
     case 'vless':
-      return { address: s.address, port: s.port, id: s.uuid, encryption: s.encryption || 'none', flow: s.flow || '' };
+      return { address: s.address, port: s.port, id: vlessId(s.uuid), encryption: s.encryption || 'none', flow: s.flow || '' };
     case 'trojan':
       return { address: s.address, port: s.port, password: s.password };
     case 'shadowsocks':

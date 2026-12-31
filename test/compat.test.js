@@ -20,6 +20,16 @@ test('sing-box WebSocket over TLS: "h2" or "h3" in the ALPN becomes http/1.1, on
   assert.deepStrictEqual([alpn('grpc', 'h2'), alpn('tcp', 'h2')], [['h2'], ['h2']]);
 });
 
+test('VLESS id with a route at its end ("…:abcd"): every core gets the full id, the link stays as it was', () => {
+  const link = (id) => `vless://${id}@1.2.3.4:443?type=tcp&security=tls&sni=a.com#x`;
+  const ids = (id) => { const s = parseLink(link(id)); return [proxyOutbound(s, DEFAULT_SETTINGS).settings.id, singBoxOutbound(s).uuid, mihomoProxy(s).uuid]; };
+  const routed = 'b831381d-6324-abcd-ad4f-8cda48b30811';
+  assert.deepStrictEqual(ids(`${ID}:abcd`), [routed, routed, routed]);
+  assert.deepStrictEqual(ids(`${ID}%3Aabcd`), [routed, routed, routed]);
+  assert.deepStrictEqual([ids(ID)[0], ids('my-name')[0], ids(`${ID}:12`)[0]], [ID, 'my-name', `${ID}:12`]);
+  assert.strictEqual(parseLink(link(`${ID}:abcd`)).uuid, `${ID}:abcd`);
+});
+
 test('sing-box WebSocket: early data comes out of the path, the rest of the query stays', () => {
   const path = (p) => singBoxOutbound(parseLink(`vless://${ID}@1.2.3.4:443?type=ws&security=tls&sni=a.com&path=${encodeURIComponent(p)}#x`)).transport;
   assert.deepStrictEqual([path('/ws?ed=2048&key=v').path, path('/ws?ed=2048&key=v').max_early_data], ['/ws?key=v', 2048]);
