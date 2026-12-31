@@ -443,6 +443,7 @@ html[dir="rtl"] .pg-nav .prev:hover .pg-chev { transform: translateX(2px); }
 .note.warn { border-color: color-mix(in srgb, var(--fair) 40%, transparent); color: var(--text-2); }
 .note.warn .icon { color: var(--fair); }
 .note.good .icon { color: var(--good); }
+.note-close { flex: none; margin-block: -2px; margin-inline: auto -4px; } .note.warn .note-close .icon { color: inherit; }
 
 /* ----------------------------------------------------------------- floating */
 .menu { position: fixed; z-index: 100; min-width: 220px; padding: 6px; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; max-height: calc(100vh - 16px); overflow-y: auto; }

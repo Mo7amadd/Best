@@ -765,13 +765,16 @@ function subLinks(sub) {
   ];
 }
 
-/** Panel announcement and the expired / out-of-data message. */
+// Addresses whose "plain http" warning was closed: quiet until Best is opened again.
+const httpSeen = new Set();
+/** Panel announcement, the expired / out-of-data message and the plain http warning. */
 export function subNotices(sub) {
   // Plain http to a public host (a local / LAN panel never leaves this network).
-  const plain = /^http:\/\//i.test(sub.url || '') && !/^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(sub.url);
+  const plain = /^http:\/\//i.test(sub.url || '') && !/^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(sub.url) && !httpSeen.has(sub.url);
   if (!sub.notice && !sub.announce && !plain) return null;
   return h('div', { class: 'sub-notices' },
-    plain ? h('div', { class: 'note warn' }, icon('alert', 16), h('span', null, t('sub_httpWarn'))) : null,
+    plain ? h('div', { class: 'note warn' }, icon('alert', 16), h('span', null, t('sub_httpWarn')),
+      h('button', { type: 'button', class: 'icon-btn xs note-close', title: t('close'), 'aria-label': t('close'), onClick: () => { httpSeen.add(sub.url); render(); } }, icon('close', 14))) : null,
     sub.notice ? h('div', { class: 'note warn' }, icon('alert', 16), h('span', null, `${t('sub_blocked')} `, h('bdi', null, sub.notice))) : null,
     sub.announce ? h('div', { class: 'note' }, icon('info', 16), h('span', null, h('bdi', null, sub.announce))) : null);
 }

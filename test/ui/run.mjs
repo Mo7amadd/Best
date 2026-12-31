@@ -1193,6 +1193,21 @@ try {
     await setSettings({ language: lang });
   });
 
+  await check('subscription over plain http: the warning has a cross and stays away until Best is opened again', async () => {
+    const shown = () => ev(`document.querySelectorAll('.note-close').length`);
+    const draw = (url) => ev(`(async () => { const A = await import(new URL('app.js', document.baseURI).href); A.S.subs = [{ id: 'plain', name: 'Plain', url: '${url}', enabled: true, info: null }]; A.ui.group = 'plain'; A.render(); })()`);
+    await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`);
+    try {
+      await draw('http://panel.example/s'); assert(await shown() === 1, 'no cross on the warning');
+      await ev(`document.querySelector('.note-close').click()`); assert(await shown() === 0, 'the cross did not close it');
+      await ev(`[...document.querySelectorAll('aside .nav-btn')][1].click()`); assert(await shown() === 0, 'it came back on Subscriptions');
+      await ev(`[...document.querySelectorAll('aside .nav-btn')][0].click()`); assert(await shown() === 0, 'it came back');
+      await draw('http://other.example/s'); assert(await shown() === 1, 'another address was silenced too');
+    } finally {
+      await ev(`(async () => { const A = await import(new URL('app.js', document.baseURI).href); A.S.subs = (await best.getState()).subs; A.ui.group = 'all'; A.render(); })()`);
+    }
+  });
+
   await check('hidden addresses keep the size of the real ones (connection card): nothing moves', async () => {
     const measure = () => ev(`(() => { const c = document.querySelector('.card.conn'); const chip = [...c.querySelectorAll('.conn-tags .chip')].find((x) => x.querySelector('bdi')); const ip = c.querySelector('.exit-ip bdi'); return [Math.round(chip.getBoundingClientRect().width), Math.round(ip.getBoundingClientRect().width), Math.round(c.getBoundingClientRect().height), Math.round(ip.getBoundingClientRect().top)].join(','); })()`);
     const set = (hide) => ev(`(async () => { const m = await import(new URL('app.js', document.baseURI).href); const s = await best.getState(); const a = s.servers.find((x) => x.remark === 'ui-num-a'); m.S.activeId = a.id; m.S.core = { ...m.S.core, running: true, serverId: a.id, core: 'xray' }; m.S.exitInfo = { ip: '206.189.15.19', cc: 'NL' }; m.ui.hideAddr = ${hide}; m.render(); })()`);
