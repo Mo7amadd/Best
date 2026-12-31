@@ -5,14 +5,14 @@
 
 const {
   cleanText, safeDecodeURIComponent, decodeComponent, b64decode, b64encode, looksLikeBase64,
-  parsePort, parseHost, randomId, splitList, boolish, isIPv6, unsafeXrayJson,
+  parsePort, parseHost, randomId, splitList, boolish, isIPv6, unsafeXrayJson, isWindowsVpn,
 } = require('./util');
 
 const { cleanOvpn } = require('./ovpn');
 
 const MAX_LINK_LENGTH = 16384;
 
-const PROTOCOLS = ['vmess', 'vless', 'trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'hysteria', 'tuic', 'wireguard', 'anytls', 'naive', 'masque', 'openvpn'];
+const PROTOCOLS = ['vmess', 'vless', 'trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'hysteria', 'tuic', 'wireguard', 'anytls', 'naive', 'masque', 'openvpn', 'l2tp', 'ikev2'];
 const NETWORKS = ['raw', 'ws', 'grpc', 'httpupgrade', 'xhttp', 'kcp', 'h2', 'quic'];
 const SS_PLUGINS = ['obfs-local', 'v2ray-plugin'];
 const SS_METHODS = [
@@ -689,7 +689,7 @@ function normalizeServer(input) {
     protocol,
     remark: cleanText(input.remark, 120),
     address: parseHost(input.address),
-    port: parsePort(input.port),
+    port: isWindowsVpn(input) ? (protocol === 'l2tp' ? 1701 : 500) : parsePort(input.port),
     subId: cleanText(input.subId, 32),
   };
   const str = (k, max = 256) => { const v = cleanText(input[k], max); if (v) s[k] = v; };
@@ -794,6 +794,12 @@ function normalizeServer(input) {
   }
   if (protocol === 'masque') normalizeMasque(s, input);
   if (protocol === 'openvpn') s.ovpn = cleanOvpn(input.ovpn);
+  if (isWindowsVpn(s)) {
+    str('username', 256); str('password', 256);
+    if (!s.username) throw new Error('missing user name');
+    if (!s.password) throw new Error('missing password');
+    if (protocol === 'l2tp') { str('psk', 256); if (!s.psk) throw new Error('missing shared key'); }
+  }
   // The name a pre-resolved subscription server had before it was replaced by its IP (shown, and
   // used to recognise the same server after the next update even when the IP changed).
   if (input.resolvedFrom && /^[0-9a-f.:]+$/i.test(s.address)) {
@@ -801,7 +807,7 @@ function normalizeServer(input) {
     if (/^[a-z0-9.-]{1,253}$/.test(name) && /[a-z]/.test(name)) s.resolvedFrom = name;
   }
   // Proxy chain: reach this server through another one (its id).
-  if (/^[a-f0-9]{6,32}$/.test(input.via || '') && input.via !== s.id) s.via = input.via;
+  if (/^[a-f0-9]{6,32}$/.test(input.via || '') && input.via !== s.id && !isWindowsVpn(s)) s.via = input.via;
   // Keep runtime test results when re-normalizing stored servers.
   if (Number.isFinite(input.delay)) s.delay = input.delay;
   if (Number.isFinite(input.connect)) s.connect = input.connect; // the same with connecting
@@ -934,6 +940,7 @@ function serverKey(s) {
   if (s.protocol === 'custom') return 'custom|' + s.config;
   if (s.protocol === 'group') return 'group|' + s.id;
   if (s.protocol === 'openvpn') return ['openvpn', s.resolvedFrom || s.address, s.port, s.username || '', JSON.stringify(s.ovpn)].join('|');
+  if (isWindowsVpn(s)) return [s.protocol, s.address, s.username, s.password, s.psk || ''].join('|');
   // A pre-resolved server counts by its name: the same server even when its IP changed.
   return [s.protocol, s.resolvedFrom || s.address, s.port, s.uuid || s.password || s.privateKey || '', s.network || '', s.path || s.serviceName || '', s.host || '', s.tls || ''].join('|');
 }
@@ -962,6 +969,8 @@ function transportLabel(s) {
   if (['hysteria2', 'hysteria', 'tuic'].includes(s.protocol)) return 'QUIC';
   if (s.protocol === 'wireguard') return 'UDP';
   if (s.protocol === 'openvpn') return s.ovpn.network.toUpperCase();
+  if (s.protocol === 'l2tp') return 'IPsec';
+  if (s.protocol === 'ikev2') return 'EAP';
   if (s.protocol === 'naive') return s.network === 'quic' ? 'QUIC' : 'HTTPS';
   if (s.protocol === 'anytls') return 'TCP + TLS';
   if (s.protocol === 'masque') return `${s.warpPrivateKey ? 'WARP · ' : ''}${(s.alpn || []).length === 1 && s.alpn[0] === 'h2' ? 'HTTP/2' : 'HTTP/3'}`;

@@ -15,7 +15,10 @@ const android = require('./android-xray');
 module.exports = {
   links: {
     parseLink: links.parseLink,
-    normalizeServer: links.normalizeServer,
+    normalizeServer(input) {
+      if (util.isWindowsVpn(input || {})) throw new Error('unsupported protocol'); // from a backup made on Windows
+      return links.normalizeServer(input);
+    },
     toLink: links.toLink,
     serverKey: links.serverKey,
     sameConnection: links.sameConnection,

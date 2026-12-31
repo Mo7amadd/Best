@@ -1327,6 +1327,27 @@ try {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await wait(400);
   });
 
+  await check('server editor: L2TP and IKEv2 ask for an address and a login only; the row shows them, without a link', async () => {
+    if (MAC) return; // connected by the VPN built into Windows
+    const fill = (values) => ev(`(async () => {
+      for (const [k, v] of Object.entries(${JSON.stringify(values)})) { const b = document.querySelector('.drawer [data-key="' + k + '"]'); b.value = v; b.dispatchEvent(new Event('input', { bubbles: true })); }
+      document.querySelector('.drawer .btn.primary').click(); await new Promise((r) => setTimeout(r, 500));
+      return document.querySelector('.drawer .field-warn.bad')?.closest('.field').querySelector('input').dataset.key || '';
+    })()`);
+    for (const [name, keys] of [['L2TP', 'remark,address,username,password,psk'], ['IKEv2', 'remark,address,username,password']]) {
+      await ev(`import(new URL('pages/editor.js', document.baseURI).href).then((m) => { m.openEditor(); })`); await wait(500);
+      await ev(`[...document.querySelectorAll('.drawer .ed-proto')].find((b) => b.textContent === '${name}').click()`); await wait(300);
+      assert((await ev(`[...document.querySelectorAll('.drawer input')].map((x) => x.dataset.key).join()`)) === keys, `${name}: other boxes`);
+      assert((await fill({ remark: `vpn-${name}`, address: '203.0.113.5', username: 'u' })) === 'password', `${name}: the empty password is not marked`);
+      assert((await fill({ password: 'p', ...(name === 'L2TP' ? { psk: 'k' } : {}) })) === '' && !(await ev(`Boolean(document.querySelector('.drawer'))`)), `${name}: not saved`);
+    }
+    const rows = await ev(`best.getState().then((s) => s.servers.filter((x) => /^vpn-/.test(x.remark)).map((x) => [x.protocol, x.port, x.transport, x.delay].join()).join(' '))`);
+    assert(rows === 'l2tp,1701,IPsec, ikev2,500,EAP,', rows);
+    await ev(`best.getState().then((s) => best.runTest(s.servers.filter((x) => /^vpn-/.test(x.remark)).map((x) => x.id), 'real'))`); await wait(400);
+    assert(await ev(`best.getState().then((s) => s.servers.every((x) => !/^vpn-/.test(x.remark) || x.delay === undefined))`), 'measured without a connection');
+    await ev(`best.getState().then((s) => best.removeServers(s.servers.filter((x) => /^vpn-/.test(x.remark)).map((x) => x.id)))`); await wait(300);
+  });
+
   await check('deleting servers can be undone from the message: they come back to their places', async () => {
     const order = () => ev(`best.getState().then((s) => s.servers.map((x) => x.remark).join())`);
     await ev(`best.importText(['one', 'two', 'three'].map((n, i) => 'vless://b831381d-6324-4d53-ad4f-8cda48b30811@undo' + i + '.example:443?security=tls&type=tcp#undo-' + n).join('\\n'))`); await wait(400);

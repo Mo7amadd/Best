@@ -36,7 +36,7 @@ function applyBinding(config, core, settings) {
   for (const o of [...(config.outbounds || []), ...(config.endpoints || [])]) {
     if (['block', 'dns', 'selector', 'urltest'].includes(o.type)) continue;
     if (o.server && LOOP.test(o.server)) continue;
-    if (o.detour) continue;
+    if (o.detour || o.bind_interface) continue; // the second: into the VPN of Windows
     if (iface) o.bind_interface = iface;
     if (src) o[src.includes(':') ? 'inet6_bind_address' : 'inet4_bind_address'] = src;
   }

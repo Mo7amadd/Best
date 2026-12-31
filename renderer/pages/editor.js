@@ -3,14 +3,15 @@
 // process (normalizeServer) – the UI never builds configs itself.
 
 import { h, icon, button, segmented, toggle, select, drawer, field, toast, modal, debounce } from '../dom.js';
-import { t } from '../i18n.js';
+import { t, IS_MAC } from '../i18n.js';
 import { S, api, run, serverName } from '../app.js';
 import { explain, plain } from '../errors.js';
 
 const PROTOCOLS = [
   ['vless', 'VLESS'], ['vmess', 'VMess'], ['trojan', 'Trojan'], ['shadowsocks', 'Shadowsocks'],
   ['hysteria2', 'Hysteria2'], ['tuic', 'TUIC'], ['wireguard', 'WireGuard'], ['anytls', 'AnyTLS'],
-  ['naive', 'Naive'], ['masque', 'MASQUE'], ['hysteria', 'Hysteria'], ['socks', 'SOCKS'], ['http', 'HTTP'], ['custom', 'JSON'], ['group', 'Group'],
+  ['naive', 'Naive'], ['masque', 'MASQUE'], ['hysteria', 'Hysteria'], ['socks', 'SOCKS'], ['http', 'HTTP'],
+  ...(IS_MAC ? [] : [['l2tp', 'L2TP'], ['ikev2', 'IKEv2']]), ['custom', 'JSON'], ['group', 'Group'],
 ];
 const GROUP_STRATEGIES = ['leastPing', 'random', 'roundRobin', 'leastLoad'];
 const NETWORKS = [['raw', 'TCP'], ['ws', 'WS'], ['grpc', 'gRPC'], ['httpupgrade', 'HTTPUpgrade'], ['xhttp', 'XHTTP'], ['kcp', 'mKCP'], ['h2', 'H2'], ['quic', 'QUIC']];
@@ -19,6 +20,7 @@ const VMESS_CIPHERS = ['auto', 'aes-128-gcm', 'chacha20-poly1305', 'none', 'zero
 const FINGERPRINTS = ['', 'chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq', 'random', 'randomized'];
 const STREAM = ['vmess', 'vless', 'trojan'];
 const OWN_TLS = ['hysteria2', 'hysteria', 'tuic', 'anytls', 'naive', 'masque'];
+const WINDOWS_VPN = ['l2tp', 'ikev2']; // connected by Windows itself: an address and a login, no link
 const MASQUE_PATH = '/.well-known/masque/ip/{target}/{ipproto}/';
 const HIDDEN_KEYS = ['id', 'delay', 'connect', 'speed', 'udp', 'usageUp', 'usageDown', 'subId'];
 
@@ -37,6 +39,7 @@ function blank(protocol) {
   if (protocol === 'anytls') return { ...base, password: '', fingerprint: 'chrome' };
   if (protocol === 'naive') return { ...base, username: '', password: '' };
   if (protocol === 'masque') return { ...base, username: '', password: '', alpn: ['h3'] };
+  if (WINDOWS_VPN.includes(protocol)) return { ...base, username: '', password: '' };
   if (protocol === 'group') return { protocol, remark: '', strategy: 'leastPing', members: [], memberSub: '' };
   if (protocol === 'custom') {
     return { protocol, remark: '', core: 'xray', config: JSON.stringify({ log: { loglevel: 'warning' }, inbounds: [{ tag: 'socks-in', protocol: 'socks', listen: '127.0.0.1', port: S.settings.socksPort, settings: { udp: true } }], outbounds: [] }, null, 2) };
@@ -81,8 +84,9 @@ export async function openEditor(id, preset) {
     if (p === 'vless') rows.push(field(t('f_flow'), pick('flow', ['', 'xtls-rprx-vision', 'xtls-rprx-vision-udp443'])), field(t('f_encryption'), text('encryption')));
     if (p === 'shadowsocks') rows.push(field(t('f_cipher'), pick('cipher', SS_METHODS)));
     if (['socks', 'http', 'naive'].includes(p)) rows.push(field(t('f_username'), text('username')));
-    if (p === 'openvpn' && draft.ovpn.login) rows.push(field(t('f_username'), text('username')), field(t('f_password'), text('password', { type: 'password' })));
+    if ((p === 'openvpn' && draft.ovpn.login) || WINDOWS_VPN.includes(p)) rows.push(field(t('f_username'), text('username')), field(t('f_password'), text('password', { type: 'password' })));
     if (['trojan', 'shadowsocks', 'socks', 'http', 'hysteria2', 'hysteria', 'tuic', 'anytls', 'naive'].includes(p)) rows.push(field(t('f_password'), text('password'), { full: !['socks', 'http', 'naive', 'tuic'].includes(p) }));
+    if (p === 'l2tp') rows.push(field(t('f_psk'), text('psk', { type: 'password' }), { full: true }));
     if (p === 'shadowsocks') {
       rows.push(field(t('f_plugin'), pick('plugin', ['', 'obfs-local', 'v2ray-plugin'], true)));
       if (draft.plugin) rows.push(field(t('f_pluginOpts'), text('pluginOpts', { placeholder: draft.plugin === 'obfs-local' ? 'obfs=http;obfs-host=www.bing.com' : 'mode=websocket;tls;host=example.com;path=/' })));
@@ -213,7 +217,7 @@ export async function openEditor(id, preset) {
   }
 
   /** Servers that can take part in a group or act as the front of a chain. */
-  const plainServers = () => S.servers.filter((s) => s.protocol !== 'group' && s.protocol !== 'custom' && s.id !== draft.id);
+  const plainServers = () => S.servers.filter((s) => !['group', 'custom', ...WINDOWS_VPN].includes(s.protocol) && s.id !== draft.id);
 
   /** "Connect through": reach this server via another one (proxy chain). */
   function viaField() {
@@ -324,6 +328,16 @@ export async function openEditor(id, preset) {
       d.body.replaceChildren(...parts.filter(Boolean));
       return;
     }
+    if (WINDOWS_VPN.includes(draft.protocol)) {
+      parts.push(h('div', { class: 'note' }, h('span', null, t('vpn_note'))),
+        section(1, t('ed_basic'), h('div', { class: 'grid2' },
+          field(t('f_remark'), text('remark', { mono: false }), { full: true }),
+          field(t('f_address'), text('address', { placeholder: 'example.com' }), { full: true }))),
+        authSection(), err);
+      preview.replaceChildren();
+      d.body.replaceChildren(...parts);
+      return;
+    }
     if (!custom) {
       if (!openvpn) parts.push(pasteBox());
       parts.push(segmented([{ value: 'form', label: t('ed_form') }, { value: 'json', label: t('ed_json') }], mode, (m) => {
@@ -384,7 +398,7 @@ export async function openEditor(id, preset) {
   }
 
   const refreshPreview = debounce(async () => {
-    if (draft.protocol === 'group') return;
+    if (['group', ...WINDOWS_VPN].includes(draft.protocol)) return;
     if (['custom', 'openvpn'].includes(draft.protocol)) {
       preview.replaceChildren(h('span', { class: 'section-label' }, t('ed_linkPreview')), h('div', { class: 'dim' }, t(draft.protocol === 'openvpn' ? 'ovpn_noLink' : 'ed_noLink')));
       return;

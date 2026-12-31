@@ -1,8 +1,8 @@
 'use strict';
-// Rule lists (country, ads) of a connection whose tunnel comes up after the core has started (OpenVPN).
-// sing-box fetches missing lists through the server before anything else and gives up when that
-// fails, so here they are files: empty at first, filled by Best once the tunnel is up. sing-box
-// reads a changed file again by itself.
+// Rule lists (country, ads) of a connection whose tunnel comes up after the core has started (OpenVPN)
+// or may lead to a private network only (L2TP, IKEv2). sing-box fetches missing lists through the
+// server before anything else and gives up when that fails, so here they are files: empty at first,
+// filled by Best once the tunnel is up. sing-box reads a changed file again by itself.
 
 const fs = require('fs');
 const path = require('path');
@@ -13,7 +13,7 @@ const MAX_SIZE = 20 * 1024 * 1024;
 
 /** Turn the remote lists of `config` into files in `dir`. Returns the ones to download: [{ url, file }]. */
 function useFileRuleSets(config, dir) {
-  if (!(config.endpoints || []).some((e) => e.type === 'openvpn-client')) return [];
+  if (![...(config.endpoints || []), ...config.outbounds].some((o) => o.type === 'openvpn-client' || (o.tag === 'proxy' && o.type === 'direct'))) return [];
   const wanted = [];
   config.route.rule_set = (config.route.rule_set || []).map((r) => {
     if (r.type !== 'remote') return r;

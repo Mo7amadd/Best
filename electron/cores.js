@@ -19,6 +19,8 @@ const { withOwnInbounds, hardenRaw } = require('../src/core/custom');
 const { buildComposite } = require('../src/core/group');
 const { serverAddresses } = require('../src/core/ovpn');
 const { tunnelUp } = require('./ovpn');
+const { WinVpn, NAME: VPN_NAME } = require('./winvpn');
+const { isWindowsVpn } = require('../src/core/util');
 const { useFileRuleSets, fillRuleSets } = require('./rulesets');
 const { applyBinding } = require('../src/core/bind');
 const { buildMihomoConfig, buildMihomoTestConfig } = require('../src/core/mihomo-config');
@@ -45,6 +47,11 @@ async function lookupServerIps(names, tunUp) {
     } catch { /* the core resolves it itself */ } finally { clearTimeout(timer); }
   }));
   return out;
+}
+/** Every address of a server given by name or IP, in a steady order. */
+async function addressesOf(address) {
+  if (net.isIP(address)) return [address];
+  return ((await lookupServerIps([address], false))[address] || []).sort();
 }
 const domainsOf = (list) => list.filter(Boolean).flatMap(serverAddresses).map((a) => String(a || '').toLowerCase()).filter((a) => a.includes('.') && /[a-z]/.test(a) && /^[a-z0-9.-]{1,253}$/.test(a));
 
@@ -191,6 +198,8 @@ class CoreManager extends EventEmitter {
     // for a changed setting); the windows keep their layout meanwhile.
     this.state = { running: false, waiting: false, switching: false, core: null, tun: false, serverId: null, error: '' };
     this.expectedStop = false;
+    this.vpn = new WinVpn((t) => this.log('app', t)); // L2TP and IKEv2
+    this.vpnServer = []; // the addresses of its server
     this.runSeq = 0; // the newest start or stop; an older start still preparing gives up
   }
 
@@ -229,9 +238,25 @@ class CoreManager extends EventEmitter {
     // A running TUN stays up while the main core restarts (server switch, settings change, crash):
     // it only forwards to 127.0.0.1:socksPort, so in between connections fail instead of leaking
     // out of the real network card.
-    if (!tun || (this.tun && this.tunSig !== tunSignature(settings))) await this.stopTun();
-    await this.stopMain(seq);
-    this.expectedStop = false;
+    const vpn = isWindowsVpn(server);
+    if (vpn) server = { ...server, vpnInterface: VPN_NAME };
+    if (tun && (vpn || this.vpn.run)) {
+      // Windows takes a while to connect or hang up: a running TUN is replaced at once, never left off.
+      await this.stopMain(seq);
+      this.expectedStop = false;
+      if (vpn) settings = { ...settings, tunVpnServer: this.vpnServer };
+      await this.renewTun(settings); // it answers the name of this server from now on
+      if (vpn) {
+        this.vpnServer = await addressesOf(server.address); // Windows connects to it outside TUN
+        settings = { ...settings, tunVpnServer: this.vpnServer };
+        await this.renewTun(settings);
+      }
+    } else {
+      if (!tun || (this.tun && this.tunSig !== tunSignature(settings))) await this.stopTun();
+      await this.stopMain(seq);
+      this.expectedStop = false;
+    }
+    if (!vpn) await this.vpn.down();
     const custom = server.protocol === 'custom';
     const core = plan ? plan.core : custom ? server.core : coreChoice || (needsSingBox(server) ? 'sing-box' : 'xray');
     const managed = custom && server.managedInbounds;
@@ -278,6 +303,14 @@ class CoreManager extends EventEmitter {
     if (core === 'mihomo') mihomoFiles = mihomoPrepare(config);
     const args = core === 'xray' ? ['run', '-c', 'stdin:'] : core === 'mihomo' ? mihomoFiles.args : ['run', '-c', 'stdin', '-D', workDir('sing-box')];
     if (seq !== this.runSeq) throw new Error('CANCELLED');
+    if (vpn) {
+      this.setState({ waiting: true });
+      try { await this.vpn.up(server, () => seq === this.runSeq); } catch (e) {
+        if (seq === this.runSeq) this.setState({ waiting: false, core: null, ...(this.tun ? { error: 'CORE_EXITED_TUN' } : {}) });
+        throw e;
+      }
+      if (seq !== this.runSeq) throw new Error('CANCELLED');
+    }
     this.log('app', `starting ${core} → ${server.remark || server.address}`);
     const proc = new CoreProcess(core, args, core === 'mihomo' ? null : config, 'main');
     this.main = proc;
@@ -289,6 +322,7 @@ class CoreManager extends EventEmitter {
     proc.on('exit', (code) => {
       if (starting || this.main !== proc) return;
       this.main = null;
+      this.vpn.down();
       if (!this.expectedStop) {
         // TUN is deliberately left up (kill switch): nothing leaves outside the tunnel until the
         // user reconnects or disconnects.
@@ -312,6 +346,7 @@ class CoreManager extends EventEmitter {
       if (!replaced) this.main = null;
       await proc.stop();
       if (replaced) throw new Error('CANCELLED');
+      await this.vpn.down();
       await Promise.race([proc.closed, new Promise((r) => setTimeout(r, 500))]);
       this.setState({ waiting: false, core: null, ...(this.tun ? { error: 'CORE_EXITED_TUN' } : {}) });
       if (/^OVPN_/.test(e.message)) throw e;
@@ -377,6 +412,11 @@ class CoreManager extends EventEmitter {
     this.setState({ tun: true });
   }
 
+  /** A running TUN with other settings, if they have changed. */
+  async renewTun(settings) {
+    if (this.tun && this.tunSig !== tunSignature(settings)) await this.startTun(settings);
+  }
+
   async stopTun() {
     if (!this.tun) return;
     const p = this.tun;
@@ -403,8 +443,10 @@ class CoreManager extends EventEmitter {
   async stop() {
     this.runSeq++;
     this.expectedStop = true;
+    const hungUp = this.vpn.down();
     await this.stopTun();
     await this.stopMain();
+    await hungUp;
     this.setState({ tun: false });
   }
 

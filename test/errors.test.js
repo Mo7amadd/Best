@@ -13,6 +13,7 @@ test('technical errors become sentences, in every language', async () => {
   const seen = [
     ['net::ERR_NAME_NOT_RESOLVED', ''], ['HTTP 404', ''], ['HTTP 502', ''], ['EMPTY', ''], ['core exited', ''],
     ["Error invoking remote method 'server:save': Error: empty address", 'address'],
+    ['missing user name', 'username'], ['missing shared key', 'psk'], ['VPN_AUTH_FAILED', ''], ['VPN_NO_ANSWER', ''], ['VPN_NO_ANSWER_KEY', ''], ['VPN_CERT', ''], ['VPN_FAILED:812', ''],
     ['CORE_FAILED:infra/conf: failed to build REALITY config > infra/conf: invalid "password": abc', 'publicKey'],
   ];
   for (const lang of ['fa', 'en', 'ru', 'zh']) {
@@ -20,7 +21,7 @@ test('technical errors become sentences, in every language', async () => {
     for (const [message, field] of seen) {
       const r = explain(new Error(message));
       assert.strictEqual(r.field, field, message);
-      assert.doesNotMatch(r.text, /ERR_|infra\/conf|empty address|EMPTY|\{[nd]\}|er_/, `${lang}: ${message}`);
+      assert.doesNotMatch(r.text, /ERR_|infra\/conf|empty address|EMPTY|VPN_|missing (user|shared)|\{[nd]\}|er_/, `${lang}: ${message}`);
     }
   }
 });

@@ -31,6 +31,8 @@ const RULES = [
   [/^missing id$/, 'er_uuid', 'uuid'],
   [/invalid UUID/i, 'er_uuidBad', 'uuid'],
   [/^missing password$/, 'er_password', 'password'],
+  [/^missing user name$/, 'er_username', 'username'],
+  [/^missing shared key$/, 'er_psk', 'psk'],
   [/^unsupported cipher/, 'er_cipher', 'cipher'],
   [/unsupported "encryption"/, 'er_encryption', 'encryption'],
   [/^REALITY needs a public key$|^REALITY link without public key$|REALITY config.*invalid "(?:password|publicKey)"|invalid public_key/, 'er_realityKey', 'publicKey'],

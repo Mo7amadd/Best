@@ -31,7 +31,7 @@ export function openSubEditor(id, preset) {
         field(t('sub_filter'), input(draft.filter || '', (v) => { draft.filter = v; }, { dir: 'ltr', class: 'input mono', placeholder: 'DE|NL' })),
         field(t('sub_exclude'), input(draft.exclude || '', (v) => { draft.exclude = v; }, { dir: 'ltr', class: 'input mono', placeholder: 'expire|traffic' }))),
       h('div', { class: 'field-help' }, t('sub_filter_help')),
-      field(t('via'), select([{ value: '', label: t('via_none') }, ...S.servers.filter((s) => s.protocol !== 'group' && s.protocol !== 'custom' && s.subId !== draft.id).map((s) => ({ value: s.id, label: s.remark || s.address }))], draft.via || '', (v) => { draft.via = v; }, { search: true }), { help: t('via_sub_help') }),
+      field(t('via'), select([{ value: '', label: t('via_none') }, ...S.servers.filter((s) => !['group', 'custom', 'l2tp', 'ikev2'].includes(s.protocol) && s.subId !== draft.id).map((s) => ({ value: s.id, label: s.remark || s.address }))], draft.via || '', (v) => { draft.via = v; }, { search: true }), { help: t('via_sub_help') }),
       field(t('sub_preResolve'), select([
         { value: '', label: t('sub_preResolve_off') },
         { value: 'localhost', label: t('sub_preResolve_system') },

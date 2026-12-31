@@ -11,7 +11,7 @@
 // Both are built on top of the normal single-server configs: the "proxy" outbound is replaced by
 // the members (Xray balancer / sing-box urltest), and a front server is added as dialer / detour.
 
-const { cleanText, randomId } = require('./util');
+const { cleanText, randomId, isWindowsVpn } = require('./util');
 
 const STRATEGIES = ['leastPing', 'random', 'roundRobin', 'leastLoad'];
 const ID = /^[a-f0-9]{6,32}$/;
@@ -36,7 +36,7 @@ function normalizeGroup(input) {
 // --------------------------------------------------------------------------- which core
 /** 'xray' when every server can run on Xray, else 'sing-box' when all can, else an error. */
 function pickCore(list, { needsSingBox, canSingBox }) {
-  if (list.some((s) => !s || s.protocol === 'custom' || s.protocol === 'group')) throw new Error('GROUP_BAD_MEMBER');
+  if (list.some((s) => !s || s.protocol === 'custom' || s.protocol === 'group' || isWindowsVpn(s))) throw new Error('GROUP_BAD_MEMBER');
   if (list.every((s) => !needsSingBox(s))) return 'xray';
   if (list.every((s) => canSingBox(s))) return 'sing-box';
   throw new Error('GROUP_MIXED_CORES');

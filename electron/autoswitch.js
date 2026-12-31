@@ -8,6 +8,7 @@
 // main.js decides when to look (never away from a server the user has just chosen) and measures.
 
 const EventEmitter = require('events');
+const { isWindowsVpn } = require('../src/core/util');
 
 const WAVE = 48; // servers measured at a time
 const WAVES = 4; // … before giving up for now
@@ -18,7 +19,7 @@ const LEFT_MS = 300000; // a server Best has just left is not tried again for so
 /** Servers Best may move to from `current` on its own, the likeliest first. */
 function candidates(servers, current, isInsecure, left = new Map(), now = Date.now()) {
   const others = servers
-    .filter((s) => s.id !== current.id && (s.subId || '') === (current.subId || '') && s.protocol !== 'group')
+    .filter((s) => s.id !== current.id && (s.subId || '') === (current.subId || '') && s.protocol !== 'group' && !isWindowsVpn(s))
     .filter((s) => s.protocol !== 'custom' || (s.managedInbounds && s.core !== 'sing-box')) // others cannot be measured
     .filter((s) => !isInsecure(s));
   const fresh = others.filter((s) => !(now - left.get(s.id) < LEFT_MS));

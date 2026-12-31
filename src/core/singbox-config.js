@@ -1,5 +1,5 @@
 'use strict';
-const { checkSs2022Key, vlessId } = require('./util');
+const { checkSs2022Key, vlessId, isWindowsVpn } = require('./util');
 // Build sing-box (1.12+ schema) configs.
 //  - buildSingBoxConfig: sing-box as the proxy core (used for Hysteria2 / TUIC).
 //  - buildTunConfig:     sing-box TUN front-end that captures all system traffic and hands it
@@ -135,6 +135,11 @@ function singBoxOutbound(s, tag = 'proxy') {
         congestion_control: s.congestion || 'bbr', udp_relay_mode: s.udpRelayMode || 'native', tls,
       };
     }
+    case 'l2tp':
+    case 'ikev2':
+      // Into the adapter of a tunnel that Windows has made (electron/winvpn.js); without one nothing may leave.
+      if (!s.vpnInterface) throw new Error('VPN_WINDOWS_ONLY');
+      return { type: 'direct', tag, bind_interface: s.vpnInterface, domain_resolver: { server: 'remote', strategy: 'ipv4_only' } };
     default:
       throw new Error(`sing-box outbound for ${s.protocol} is not supported`);
   }
@@ -305,6 +310,8 @@ function buildSingBoxConfig(server, settings, routing, { clashApi = null } = {})
     experimental: { cache_file: { enabled: true, path: 'cache.db' } },
   };
   if (endpoint) config.endpoints = [endpoint];
+  // Names are looked up here for a plain tunnel, by the resolver inside it: its own name comes from outside.
+  if (isWindowsVpn(server) && !/^[0-9.]+$|:/.test(config.dns.servers[0].server)) config.dns.servers[0].domain_resolver = 'local';
   if (!config.route.rule_set.length) delete config.route.rule_set;
   if (addHosts(config, settings)) {
     // Tunneled connections to these names are resolved here (with the hosts) before they are sent.
@@ -366,6 +373,8 @@ function buildTunBase(settings) {
   // The IPv6 address (and so the ::/0 route) is always set: with IPv6 off, IPv6 traffic is captured
   // and refused below instead of slipping past the tunnel on a dual-stack network.
   const address = ['172.19.0.1/30', 'fdfe:dcba:9876::1/126'];
+  // The user's own list, and the server Windows itself connects to (L2TP, IKEv2).
+  const outside = [...(settings.tunExclude || '').split(/\s+/).filter(Boolean), ...(settings.tunVpnServer || [])];
   return {
     log: { level: 'warn', timestamp: true },
     dns: {
@@ -379,7 +388,7 @@ function buildTunBase(settings) {
     inbounds: [{
       type: 'tun', tag: 'tun-in', interface_name: 'BestTun', address, mtu: settings.tunMtu || 9000,
       auto_route: true, strict_route: settings.tunStrictRoute !== false, stack: settings.tunStack || 'mixed',
-      ...(settings.tunExclude ? { route_exclude_address: settings.tunExclude.split(/\s+/).filter(Boolean).map((x) => (x.includes('/') ? x : `${x}/${x.includes(':') ? 128 : 32}`)) } : {}),
+      ...(outside.length ? { route_exclude_address: outside.map((x) => (x.includes('/') ? x : `${x}/${x.includes(':') ? 128 : 32}`)) } : {}),
     }],
     outbounds: [
       { type: 'socks', tag: 'proxy', server: '127.0.0.1', server_port: settings.socksPort, version: '5' },

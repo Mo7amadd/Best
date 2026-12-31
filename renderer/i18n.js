@@ -399,6 +399,18 @@ const fa = {
   manual_help: 'سرورهای خودت؛ خود Best از وقتی اضافه شدند روی همین کامپیوتر شمرده است',
   groups_more: 'گروه‌های دیگر',
   logs_edge: 'بکشید تا بلندتر یا کوتاه‌تر شود؛ دوبار کلیک: اندازه‌ی همیشگی',
+  // L2TP and IKEv2, connected by Windows itself
+  vpn_note: 'با VPN خود ویندوز وصل می‌شود. تا وقتی وصل است، همه‌ی برنامه‌های این کامپیوتر از آن رد می‌شوند.',
+  f_psk: 'کلید مشترک (PSK)',
+  vpn_testLater: 'سرورهای L2TP و IKEv2 فقط وقتی وصل‌اند آزمایش می‌شوند؛ پینگ TCP هم ندارند.',
+  er_username: 'نام کاربری را بنویسید.',
+  er_psk: 'کلید مشترک را بنویسید.',
+  VPN_AUTH_FAILED: 'سرور اجازه‌ی ورود نداد. نام کاربری و رمز را بررسی کنید.',
+  VPN_NO_ANSWER: 'سرور جواب نداد. آدرس اشتباه است یا این شبکه IKEv2 را می‌بندد.',
+  VPN_NO_ANSWER_KEY: 'سرور جواب نداد. آدرس یا کلید مشترک اشتباه است یا این شبکه L2TP را می‌بندد.',
+  VPN_CERT: 'ویندوز گواهی این سرور را قبول ندارد. به‌جای IP نام سرور را بنویسید یا گواهی‌اش را در ویندوز نصب کنید.',
+  VPN_FAILED: 'VPN ویندوز وصل نشد (خطا: {d}).',
+  VPN_WINDOWS_ONLY: 'سرورهای L2TP و IKEv2 فقط روی ویندوز و به‌تنهایی کار می‌کنند.',
 };
 
 const en = {
@@ -788,6 +800,18 @@ const en = {
   manual_help: 'Your own servers; counted by Best on this computer since they were added',
   groups_more: 'More groups',
   logs_edge: 'Drag to change the height; double-click for the usual size',
+  // L2TP and IKEv2, connected by Windows itself
+  vpn_note: 'Connects with the VPN built into Windows. While it is connected, every program on this computer uses it.',
+  f_psk: 'Shared key (PSK)',
+  vpn_testLater: 'L2TP and IKEv2 servers can be tested only while connected, and not with a TCP ping.',
+  er_username: 'Enter the user name.',
+  er_psk: 'Enter the shared key.',
+  VPN_AUTH_FAILED: 'The server refused the login. Check the user name and password.',
+  VPN_NO_ANSWER: 'The server did not answer. The address is wrong, or this network blocks IKEv2.',
+  VPN_NO_ANSWER_KEY: 'The server did not answer. The address or the shared key is wrong, or this network blocks L2TP.',
+  VPN_CERT: 'Windows does not trust the certificate of this server. Enter the server’s name instead of its IP, or install its certificate in Windows.',
+  VPN_FAILED: 'The VPN of Windows could not connect (error: {d}).',
+  VPN_WINDOWS_ONLY: 'L2TP and IKEv2 servers work only on Windows, and on their own.',
 };
 
 const ru = {
@@ -1177,6 +1201,18 @@ const ru = {
   manual_help: 'Ваши серверы; Best считает на этом компьютере с момента добавления',
   groups_more: 'Другие группы',
   logs_edge: 'Потяните, чтобы изменить высоту; двойной щелчок — обычный размер',
+  // L2TP and IKEv2, connected by Windows itself
+  vpn_note: 'Подключается через VPN, встроенный в Windows. Пока он подключён, через него работают все программы на этом компьютере.',
+  f_psk: 'Общий ключ (PSK)',
+  vpn_testLater: 'Серверы L2TP и IKEv2 можно проверить только во время подключения, но не TCP-пингом.',
+  er_username: 'Введите имя пользователя.',
+  er_psk: 'Введите общий ключ.',
+  VPN_AUTH_FAILED: 'Сервер отказал во входе. Проверьте имя пользователя и пароль.',
+  VPN_NO_ANSWER: 'Сервер не ответил. Неверный адрес, или эта сеть блокирует IKEv2.',
+  VPN_NO_ANSWER_KEY: 'Сервер не ответил. Неверный адрес или общий ключ, или эта сеть блокирует L2TP.',
+  VPN_CERT: 'Windows не доверяет сертификату этого сервера. Укажите имя сервера вместо IP или установите его сертификат в Windows.',
+  VPN_FAILED: 'VPN Windows не подключился (ошибка: {d}).',
+  VPN_WINDOWS_ONLY: 'Серверы L2TP и IKEv2 работают только в Windows и только сами по себе.',
 };
 
 const zh = {
@@ -2069,6 +2105,18 @@ const zh = {
   manual_help: '你自己的服务器；由 Best 在本机自添加起统计',
   groups_more: '更多分组',
   logs_edge: '拖动可调整高度；双击恢复默认大小',
+  // L2TP and IKEv2, connected by Windows itself
+  vpn_note: '使用 Windows 自带的 VPN 连接。连接期间，这台电脑上的所有程序都会使用它。',
+  f_psk: '共享密钥 (PSK)',
+  vpn_testLater: 'L2TP 和 IKEv2 服务器只能在连接后测试，且不支持 TCP ping。',
+  er_username: '请输入用户名。',
+  er_psk: '请输入共享密钥。',
+  VPN_AUTH_FAILED: '服务器拒绝登录。请检查用户名和密码。',
+  VPN_NO_ANSWER: '服务器没有响应。地址有误，或当前网络封锁了 IKEv2。',
+  VPN_NO_ANSWER_KEY: '服务器没有响应。地址或共享密钥有误，或当前网络封锁了 L2TP。',
+  VPN_CERT: 'Windows 不信任此服务器的证书。请填写服务器域名而不是 IP，或在 Windows 中安装其证书。',
+  VPN_FAILED: 'Windows VPN 连接失败（错误：{d}）。',
+  VPN_WINDOWS_ONLY: 'L2TP 和 IKEv2 服务器仅在 Windows 上单独使用。',
 };
 
 const DICTS = { fa, en, ru, zh };

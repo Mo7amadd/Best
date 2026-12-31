@@ -178,8 +178,11 @@ function unsafeXrayJson(v, { files = false } = {}, depth = 0) {
   return '';
 }
 
+/** Connected by the VPN built into Windows (electron/winvpn.js), not by a core. */
+const isWindowsVpn = (s) => s.protocol === 'l2tp' || s.protocol === 'ikev2';
+
 module.exports = {
-  unsafeXrayJson,
+  unsafeXrayJson, isWindowsVpn,
   cleanText, safeDecodeURIComponent, decodeComponent, looksLikeBase64, b64decode, b64encode,
   parsePort, parseHost, randomId, vlessId, splitList, boolish, checkSs2022Key, isIPv6,
 };

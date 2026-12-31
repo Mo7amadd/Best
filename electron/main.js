@@ -54,7 +54,7 @@ const { pickCore } = require('../src/core/group');
 const { parseHosts } = require('../src/core/dns');
 const preresolve = require('../src/core/preresolve');
 const { canMihomo } = require('../src/core/mihomo-config');
-const { cleanText, randomId, checkSs2022Key } = require('../src/core/util');
+const { cleanText, randomId, checkSs2022Key, isWindowsVpn } = require('../src/core/util');
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const ICONS = app.isPackaged ? path.join(process.resourcesPath, 'icons') : path.join(__dirname, '..', 'resources', 'icons');
@@ -547,14 +547,14 @@ function planFor(server) {
   let members = null;
   if (server.protocol === 'group') {
     const ids = [...new Set([...(server.members || []), ...(server.memberSub ? servers.filter((x) => x.subId === server.memberSub).map((x) => x.id) : [])])];
-    members = ids.map(byId).filter((s) => s && s.protocol !== 'group' && s.protocol !== 'custom').slice(0, 200).map(withDefaults);
+    members = ids.map(byId).filter((s) => s && s.protocol !== 'group' && s.protocol !== 'custom' && !isWindowsVpn(s)).slice(0, 200).map(withDefaults);
     if (!members.length) throw new Error('GROUP_EMPTY');
   }
   const sub = server.subId ? subs.find((x) => x.id === server.subId) : null;
-  const viaId = server.protocol === 'group' ? '' : server.via || (sub && sub.via) || '';
+  const viaId = server.protocol === 'group' || isWindowsVpn(server) ? '' : server.via || (sub && sub.via) || '';
   const front = viaId && viaId !== server.id ? withDefaults(byId(viaId)) : null;
   if (viaId && !front) throw new Error('CHAIN_FRONT_MISSING');
-  if (front && (front.protocol === 'group' || front.protocol === 'custom')) throw new Error('CHAIN_BAD_FRONT');
+  if (front && (front.protocol === 'group' || front.protocol === 'custom' || isWindowsVpn(front))) throw new Error('CHAIN_BAD_FRONT');
   if (!members && !front) return null;
   const canSingBox = (s) => { if (hysteriaNeedsXray(s)) return false; if (s.protocol === 'openvpn') return true; try { singBoxOutbound(s); return true; } catch { return false; } };
   const core = pickCore([...(members || [server]), ...(front ? [front] : [])], { needsSingBox, canSingBox });
@@ -728,7 +728,7 @@ function reportConnectError(e) {
   if (msg === 'CANCELLED') return; // the user disconnected, or chose another server meanwhile
   cores.log('app', `connect failed: ${msg}`);
   const [code, ...rest] = msg.split(':');
-  const known = ['PORT_BUSY', 'CORE_FAILED', 'TUN_FAILED', 'NO_SERVER', 'SS_BAD_KEY'].includes(code) || code.startsWith('OVPN_');
+  const known = ['PORT_BUSY', 'CORE_FAILED', 'TUN_FAILED', 'NO_SERVER', 'SS_BAD_KEY'].includes(code) || /^O?VPN_/.test(code);
   toast('error', known ? code : 'CORE_FAILED', known ? rest.join(':') : msg);
   broadcast();
 }
@@ -927,9 +927,9 @@ function testContext() {
     nameOf: (s) => `${(s.remark || s.address || s.protocol).slice(0, 60)} (${s.protocol}, ${coreName(s)})`,
     // With TUN on, or the cores bound to an adapter of their own, a plain connection from here takes another way than theirs.
     locals: cores.tun || settings.bindInterface || settings.sendThrough ? ownAddresses() : null,
-    // A second OpenVPN connection with the same account can end the first one: the server in use is
-    // measured through the connection it already has.
-    livePorts: (s) => (s.protocol === 'openvpn' && cores.state.running && cores.state.serverId === s.id ? { http: settings.httpPort, socks: settings.socksPort } : null),
+    // A second OpenVPN connection with the same account can end the first one, and Windows makes one
+    // VPN for us at a time: the server in use is measured through the connection it already has.
+    livePorts: (s) => ((s.protocol === 'openvpn' || isWindowsVpn(s)) && cores.state.running && cores.state.serverId === s.id ? { http: settings.httpPort, socks: settings.socksPort } : null),
     log: (t) => cores.log('app', t),
   };
 }
@@ -941,6 +941,12 @@ async function runTests(ids, kind) {
   testRun = run;
   const wanted = new Set(ids);
   let list = servers.filter((s) => wanted.has(s.id) && s.protocol !== 'group'); // a group is tested through its members
+  // L2TP and IKEv2 servers are measured only while connected; they have no TCP port to ping.
+  const later = list.filter((s) => isWindowsVpn(s) && (kind === 'tcping' || !testContext().livePorts(s)));
+  if (later.length) {
+    list = list.filter((s) => !later.includes(s));
+    if (!list.length) toast('info', 'vpn_testLater');
+  }
   const fields = TEST_FIELDS[kind] || ['delay'];
   for (const s of list) for (const f of [...fields, ...(fields.includes('delay') ? ['connect'] : [])]) delete s[f];
   // A delay / speed / UDP test of an unencrypted server at an internet address sends its password
@@ -2299,6 +2305,7 @@ app.whenReady().then(async () => {
     if (/^[a-z]{2}$/.test(cc)) { routing = sanitizeRouting({ ...routing, country: cc }); saveRouting(); }
   }
   await CoreManager.killOrphans();
+  cores.vpn.clean();
   isAdmin = await checkAdmin();
   if (IS_MAC) macTunHelper = await macTun().helperStatus(CoreManager.bundledSingBox());
   pruneLogFiles();
