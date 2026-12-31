@@ -135,9 +135,8 @@ function usageCell(sub) {
     subUsageBar(sub));
 }
 
-/** Support and the page of the panel, next to the name; only the icon where there is little room. */
-const panelLink = (sub, which, label, ic, url) => h('button', { type: 'button', class: 'sb-link', title: `${label}\n${url}`, 'aria-label': label, onClick: () => api.openSubLink(sub.id, which) },
-  icon(ic, 13), h('span', null, label));
+/** Support and the page of the panel, next to the name: icons, the same at every window size. */
+const panelLink = (sub, which, label, ic, url) => h('button', { type: 'button', class: 'sb-link', title: `${label}\n${url}`, 'aria-label': label, onClick: () => api.openSubLink(sub.id, which) }, icon(ic, 13));
 
 function subRow(sub) {
   const count = S.servers.filter((s) => s.subId === sub.id).length;

@@ -142,7 +142,10 @@ bdi.ltr { unicode-bidi: isolate; }
 /* The top 40px belong to the window buttons (title bar overlay): the page scrolls below them, never under them. */
 .main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding-top: 40px; }
 .page { flex: 1 1 auto; overflow-y: auto; padding: 8px 24px 14px; display: flex; flex-direction: column; gap: 14px; }
-.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+/* The buttons stay beside the title at every size; the line under the title wraps instead. */
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.page-head > div:first-child { min-width: 0; }
+.page-head > :is(.row, .btn) { flex: none; flex-wrap: nowrap; }
 .page-head h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
 .page-head p { margin: 4px 0 0; color: var(--text-3); max-width: 620px; }
 
@@ -1000,7 +1003,7 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .sb-main { display: grid; grid-template-columns: minmax(150px, 1.25fr) minmax(180px, 1.2fr) 118px 140px auto; align-items: center; gap: 14px 18px; min-height: 44px; }
 .sb-row.off :is(.rt-txt, .sb-pair) { opacity: .5; }
 .sb-name { display: flex; align-items: center; gap: 8px; min-width: 0; } .sb-name b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-link { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 999px; background: none; font-size: 11.5px; color: var(--text-3); } .sb-link:hover { color: var(--accent); border-color: currentColor; }
+.sb-link { flex: none; display: inline-flex; padding: 3px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--text-3); } .sb-link:hover { color: var(--accent); border-color: currentColor; }
 .sb-under { display: flex; gap: 8px; } .sb-count { flex: none; padding: 0; border: 0; background: none; font-size: 12.5px; color: var(--text-2); } .sb-count:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; } .sb-host { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sb-pair { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .sb-pair b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .sb-pair > span:not(.usage-bar), .sb-use-top > span { font-size: 12px; color: var(--text-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1008,5 +1011,4 @@ button.exit-ip:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .sb-use:has(.usage-bar) { gap: 7px; } .sb-use-top b { flex: none; } .sb-use-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .sb-use .usage-bar { width: 100%; height: 6px; }
 .sb-note { margin: 8px 0 0; font-size: 12.5px; } .sb-note.bad { color: var(--bad); }
 .sb-row .sub-notices { margin: 8px 0 0; }
-@container (min-width: 861px) and (max-width: 1240px) { .sb-link { padding: 3px; border-color: transparent; } .sb-link span { display: none; } }
 @container (max-width: 860px) { .sb-main { grid-template-columns: minmax(0, 1fr) 128px 140px; row-gap: 10px; } .sb-main .rt-end { grid-column: 2 / 4; grid-row: 1; justify-content: flex-end; } .sb-use { grid-column: 1; grid-row: 2; } .sb-end { grid-column: 2; grid-row: 2; } .sb-last { grid-column: 3; grid-row: 2; } }

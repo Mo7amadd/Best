@@ -1025,6 +1025,13 @@ try {
     assert(rows[2].bad && !rows[0].bad, JSON.stringify(rows[2]));
     const tall = await ev(`[...document.querySelectorAll('.sb-row')].slice(0, 2).map((r) => Math.round(r.getBoundingClientRect().height))`);
     assert(await ev(`document.querySelectorAll('.sb-row')[1].querySelectorAll('.sb-name .sb-link').length === 1`) && Math.abs(tall[0] - tall[1]) <= 2, `support makes the row higher: ${tall}`);
+    // One shape at every window size: the buttons beside the title, support as an icon only.
+    for (const w of [940, 1101, 1400, 2048]) {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: 820, deviceScaleFactor: 1, mobile: false }); await wait(200);
+      const shape = await ev(`(() => { const [a, b] = [...document.querySelector('.page-head').children].map((e) => e.getBoundingClientRect()); return [b.top < a.bottom, document.querySelector('.sb-link').offsetWidth < 28]; })()`);
+      assert(shape.every(Boolean), `another shape at ${w}: ${shape}`);
+    }
+    await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 820, deviceScaleFactor: 1, mobile: false }); await wait(200);
     const marked = await ev(`(() => { const [a, , c] = document.querySelectorAll('.sb-row'); const dt = new DataTransfer(); const at = (el, type, y) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientY: y }));
       at(a, 'dragstart', 0); const b = c.getBoundingClientRect(); at(c, 'dragover', b.bottom - 2); const cls = c.className; at(a, 'dragend', 0); return cls; })()`);
     assert(/drop-after/.test(marked), marked);
